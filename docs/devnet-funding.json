@@ -1,0 +1,31 @@
+{
+  "network": "solana-devnet",
+  "note": "Devnet test funds only. Not mainnet funds.",
+  "steps": [
+    {
+      "what": "FUNDER -> pool and bettors: SOL for transaction fees",
+      "signature": "wWDWdpTVv5DKCJ9mT4Ycf1zb8nVjvReDiLJsKGWffHUPSYF9gZV5YVLXbWG2tjj6V9wnZn9qxVP17okYJ7Dvvv4",
+      "explorer": "https://explorer.solana.com/tx/wWDWdpTVv5DKCJ9mT4Ycf1zb8nVjvReDiLJsKGWffHUPSYF9gZV5YVLXbWG2tjj6V9wnZn9qxVP17okYJ7Dvvv4?cluster=devnet"
+    },
+    {
+      "what": "Minted 6000000 base units of the custom SPL test token to FUNDER",
+      "signature": "5wWzcXLYVoaqbVHwp34kMgXBGRcvQgMqZRPnopuTreENvN9DBz3nkZrhJ4kGyNBzx9UsJuwM8vqjok5QHSzuKtgJ",
+      "explorer": "https://explorer.solana.com/tx/5wWzcXLYVoaqbVHwp34kMgXBGRcvQgMqZRPnopuTreENvN9DBz3nkZrhJ4kGyNBzx9UsJuwM8vqjok5QHSzuKtgJ?cluster=devnet"
+    },
+    {
+      "what": "FUNDER -> bettors: ALICE 2.5, BOB 2, CAROL 1.5; pool token account created",
+      "signature": "2YD8mcY4UbruyHBvg2Dtkos4KMmW3eJyxVMQG5CaiK3bZRqspUzXdk3g6yvSyhUZvSd7gLpd3YB7Km8ATnmCAS8F",
+      "explorer": "https://explorer.solana.com/tx/2YD8mcY4UbruyHBvg2Dtkos4KMmW3eJyxVMQG5CaiK3bZRqspUzXdk3g6yvSyhUZvSd7gLpd3YB7Km8ATnmCAS8F?cluster=devnet"
+    }
+  ],
+  "wallets": {
+    "pool": "83iRtTHfuhwWWTeaKTjfcPF2EwyPam3pC3AyPxxUn8m6",
+    "fee": "6ZzCRNAmEmGFQ3HWGTBtP4g3W2VUkLkFPYKdkMUerCEQ",
+    "funder": "3CApWNkHTzXCZnM5d8W3Qsoit45vWyWy3cw44ykPKMV6",
+    "alice": "4tKFQjMzyScbSzKZn3nyhqbB3ZcZ4Jn8HpgGWPCwfqHG",
+    "bob": "9ekcAr3UouK1ncoxDSQDcDXRNfDf8SLoYrgPKYv3HfqP",
+    "carol": "5q5uSQZZwJJwEVYkSM5AEtkKVNGdSJ8iSequgKHmAKHg",
+    "token_mint": "F5jHY7JPoQEu7mR3mUu79nvTionBPBPurLb9NnX8YxJE"
+  },
+  "generatedAt": "2026-12-06T12:48:48.176Z"
+}

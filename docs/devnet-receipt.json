@@ -1,10 +1,136 @@
 {
-  "status": "not_verified",
+  "schema": "dallopay.devnet-evidence/v1",
+  "status": "verified",
   "network": "solana-devnet",
-  "attemptDate": "2026-12-06",
-  "stage": "getGenesisHash",
-  "reason": "The local run could not resolve api.devnet.solana.com (ENOTFOUND). No local deposits or payouts were broadcast.",
-  "receipt": null,
-  "deposits": [],
-  "settlementTransactions": []
+  "commitment": "finalized",
+  "note": "Devnet test funds only. The integration harness emulated a wallet client with disposable test keys. The rail used its external-signature interface and received no organizer key.",
+  "asset": "Custom SPL test token (not Circle USDC)",
+  "verifiedAt": "2026-12-06T12:48:55.785Z",
+  "receipt": {
+    "receiptId": "RC-20261206-21104731E07C6019",
+    "hash": "0d3d4dfa2beea7dd7b5ab30c59ee6d5cf7328c4b7c838e4ba72a0db535d80497",
+    "hashAlgorithm": "sha256(canonical JSON of plan)",
+    "status": "SETTLED",
+    "settledAt": "2026-12-06T12:48:55.127Z",
+    "plan": {
+      "schema": "dallopay.prediction-settlement/v1",
+      "receiptId": "RC-20261206-21104731E07C6019",
+      "marketId": "MK-20261206-21104731E07C6019",
+      "question": "Will the public demo outcome resolve YES?",
+      "outcome": "YES",
+      "mode": "WINNERS",
+      "cluster": "devnet",
+      "token": {
+        "mint": "F5jHY7JPoQEu7mR3mUu79nvTionBPBPurLb9NnX8YxJE",
+        "symbol": "tUSDC",
+        "decimals": 6
+      },
+      "poolWallet": "83iRtTHfuhwWWTeaKTjfcPF2EwyPam3pC3AyPxxUn8m6",
+      "feeWallet": "6ZzCRNAmEmGFQ3HWGTBtP4g3W2VUkLkFPYKdkMUerCEQ",
+      "feeBps": 200,
+      "resolvedAt": "2026-12-06T12:48:51.991Z",
+      "totals": {
+        "pool": "4500000",
+        "yes": "3000000",
+        "no": "1500000",
+        "winning": "3000000",
+        "losing": "1500000",
+        "fee": "30000",
+        "paidOut": "4470000"
+      },
+      "bets": [
+        {
+          "betId": "BT-20261206-12BA3401F62D090C",
+          "wallet": "4tKFQjMzyScbSzKZn3nyhqbB3ZcZ4Jn8HpgGWPCwfqHG",
+          "side": "YES",
+          "amount": "2000000",
+          "signature": "3P5FidfciYPKz8seUpDGGXbxr9zD9w3DU3RUtcwY3thwLdZrLwYD1GbeaYG7XdZSsWXuwMWAswvxmbKyUtEsBwwh"
+        },
+        {
+          "betId": "BT-20261206-E985951DA7F12514",
+          "wallet": "9ekcAr3UouK1ncoxDSQDcDXRNfDf8SLoYrgPKYv3HfqP",
+          "side": "NO",
+          "amount": "1500000",
+          "signature": "5S59thpr5CX5rHyP19aVQrgwAHVsnbzP6EXnXdps1eYinb38ovBra3KByxSGdSHdpXJQxHKGivBctyE78E3nuQg8"
+        },
+        {
+          "betId": "BT-20261206-744505193441FD75",
+          "wallet": "5q5uSQZZwJJwEVYkSM5AEtkKVNGdSJ8iSequgKHmAKHg",
+          "side": "YES",
+          "amount": "1000000",
+          "signature": "425QKhThi4j2Py1npyo7Ag16NCgYW6oPvU2skUoDB3iZza6vV2HJfKfhtkedLk4dQLf9jmgiEXqG8m9Rpab8BT7C"
+        }
+      ],
+      "payouts": [
+        {
+          "wallet": "4tKFQjMzyScbSzKZn3nyhqbB3ZcZ4Jn8HpgGWPCwfqHG",
+          "stake": "2000000",
+          "payout": "2980000"
+        },
+        {
+          "wallet": "5q5uSQZZwJJwEVYkSM5AEtkKVNGdSJ8iSequgKHmAKHg",
+          "stake": "1000000",
+          "payout": "1490000"
+        }
+      ],
+      "batches": [
+        {
+          "index": 1,
+          "transfers": [
+            {
+              "kind": "payout",
+              "wallet": "4tKFQjMzyScbSzKZn3nyhqbB3ZcZ4Jn8HpgGWPCwfqHG",
+              "amount": "2980000"
+            },
+            {
+              "kind": "payout",
+              "wallet": "5q5uSQZZwJJwEVYkSM5AEtkKVNGdSJ8iSequgKHmAKHg",
+              "amount": "1490000"
+            },
+            {
+              "kind": "fee",
+              "wallet": "6ZzCRNAmEmGFQ3HWGTBtP4g3W2VUkLkFPYKdkMUerCEQ",
+              "amount": "30000"
+            }
+          ]
+        }
+      ]
+    },
+    "batches": [
+      {
+        "index": 1,
+        "memo": "DPSR1 RC-20261206-21104731E07C6019 1/1 sha256:0d3d4dfa2beea7dd7b5ab30c59ee6d5cf7328c4b7c838e4ba72a0db535d80497",
+        "status": "CONFIRMED",
+        "signature": "22KW3t7eM1zjx11hvpfq3ucqCKgjdoppfwVqek3889LzwHCFVin4WjAi7F88mdMSqzLyfzDDQAbm7wxzWc7pYYXH",
+        "slot": 530108140,
+        "blockTime": 1796561333
+      }
+    ]
+  },
+  "deposits": [
+    {
+      "betId": "BT-20261206-12BA3401F62D090C",
+      "reference": "m3A7WbX3sahAjfr6yvxhi6yXhs3js3fRg9bSBrE3APp",
+      "signature": "3P5FidfciYPKz8seUpDGGXbxr9zD9w3DU3RUtcwY3thwLdZrLwYD1GbeaYG7XdZSsWXuwMWAswvxmbKyUtEsBwwh",
+      "explorer": "https://explorer.solana.com/tx/3P5FidfciYPKz8seUpDGGXbxr9zD9w3DU3RUtcwY3thwLdZrLwYD1GbeaYG7XdZSsWXuwMWAswvxmbKyUtEsBwwh?cluster=devnet"
+    },
+    {
+      "betId": "BT-20261206-E985951DA7F12514",
+      "reference": "T2ftWsLyZgmPtAntax1aSX8HetDLyfTShRpuGi2seRp",
+      "signature": "5S59thpr5CX5rHyP19aVQrgwAHVsnbzP6EXnXdps1eYinb38ovBra3KByxSGdSHdpXJQxHKGivBctyE78E3nuQg8",
+      "explorer": "https://explorer.solana.com/tx/5S59thpr5CX5rHyP19aVQrgwAHVsnbzP6EXnXdps1eYinb38ovBra3KByxSGdSHdpXJQxHKGivBctyE78E3nuQg8?cluster=devnet"
+    },
+    {
+      "betId": "BT-20261206-744505193441FD75",
+      "reference": "3qiQvbMKn2d6g6vGovHfYV7LyNGkjrq4mNvi3Ac2rk5u",
+      "signature": "425QKhThi4j2Py1npyo7Ag16NCgYW6oPvU2skUoDB3iZza6vV2HJfKfhtkedLk4dQLf9jmgiEXqG8m9Rpab8BT7C",
+      "explorer": "https://explorer.solana.com/tx/425QKhThi4j2Py1npyo7Ag16NCgYW6oPvU2skUoDB3iZza6vV2HJfKfhtkedLk4dQLf9jmgiEXqG8m9Rpab8BT7C?cluster=devnet"
+    }
+  ],
+  "settlementTransactions": [
+    {
+      "signature": "22KW3t7eM1zjx11hvpfq3ucqCKgjdoppfwVqek3889LzwHCFVin4WjAi7F88mdMSqzLyfzDDQAbm7wxzWc7pYYXH",
+      "explorer": "https://explorer.solana.com/tx/22KW3t7eM1zjx11hvpfq3ucqCKgjdoppfwVqek3889LzwHCFVin4WjAi7F88mdMSqzLyfzDDQAbm7wxzWc7pYYXH?cluster=devnet"
+    }
+  ]
 }

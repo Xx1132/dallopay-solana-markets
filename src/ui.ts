@@ -288,7 +288,7 @@ const CLIENT = String.raw`
     let settle = '';
     if (!s || m.status !== 'SETTLED') {
       settle = '<div class="row section"><button class="btn btn-main" data-act="settle">' + (state.signingRequest ? 'Refresh signing request' : s ? 'Continue settlement' : 'Settle payouts and anchor receipt') + '</button></div>';
-      if (state.signingRequest) settle += signingBlock(state.signingRequest);
+      if (state.signingRequest && s) settle += signingBlock(state.signingRequest);
     }
     let batches = '';
     if (s) {
@@ -318,18 +318,24 @@ const CLIENT = String.raw`
 
   function signingBlock(request) {
     const wallet = request.poolWallet || request.wallet;
+    const settlement = state.market.settlement;
+    const transfers = settlement.plan.batches.find((batch) => batch.index === request.batchIndex)?.transfers || [];
     return '<section class="signing stack"><h3>Approve Devnet batch ' + h(request.batchIndex) + '</h3>' +
-      '<p class="hint">Review the payout amounts above. Sign with the organizer wallet <code class="hash">' + h(wallet) + '</code>.</p>' +
+      '<p class="hint">Organizer wallet <code class="hash">' + h(wallet) + '</code></p>' +
+      (transfers.length ? '<div class="table-scroll"><table><thead><tr><th>Transfer</th><th>Recipient</th><th class="num">' + h(sym()) + '</th></tr></thead><tbody>' + transfers.map(t => '<tr><td>' + h(t.kind) + '</td><td class="hash mono">' + h(t.wallet) + '</td><td class="num">' + fmt(t.amount) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="hint">Memo anchor only. This batch has no token transfers.</p>') +
       '<button type="button" class="btn btn-main" data-act="wallet-sign">Sign with Solana wallet</button>' +
-      '<details><summary>Sign with an offline wallet</summary><div class="stack">' +
-      '<label>Unsigned transaction (base64)<textarea id="unsigned-tx" readonly spellcheck="false">' + h(request.unsignedTransaction) + '</textarea></label>' +
-      '<label>Signed transaction (base64)<textarea id="signed-tx" spellcheck="false" placeholder="Paste the signed transaction"></textarea></label>' +
+      '<details><summary>Use the command-line signer</summary><div class="stack">' +
+      '<button type="button" class="btn btn-quiet" data-act="download-request">Download pending.json</button>' +
+      '<p class="hint">Review the plan and its SHA-256 before signing. The signer checks the batch and returns signed.json.</p>' +
+      '<code class="url">npm run wallet:sign -- --request pending.json --expect-hash &lt;reviewed-plan-sha256&gt; --keypair &lt;local-keypair-path&gt; --out signed.json</code>' +
+      '<label>Signed batch<textarea id="signed-tx" spellcheck="false" placeholder="Paste signed.json or the signed transaction in base64"></textarea></label>' +
       '<button type="button" class="btn btn-quiet" data-act="submit-signed">Submit signed batch</button></div></details></section>';
   }
 
   async function settleMarket(marketId, body = {}) {
     const result = await api('/api/markets/' + encodeURIComponent(marketId) + '/settle', { method: 'POST', operator: true, body });
     state.signingRequest = result.signingRequest || null;
+    if (result.market?.id === state.selected) state.market = result.market;
     if (result.state === 'settling') state.msg = result.message || 'Waiting for Devnet confirmation. Choose Continue settlement to check again.';
   }
 
@@ -337,7 +343,7 @@ const CLIENT = String.raw`
     const request = state.signingRequest;
     if (!request || simulated) return;
     const provider = window.phantom?.solana || window.solflare || window.solana;
-    if (!provider || !provider.signTransaction) throw new Error('Open a Solana wallet extension or use the offline wallet form.');
+    if (!provider || !provider.signTransaction || !window.solanaWeb3) throw new Error('Open a Solana wallet extension or use the command-line signer.');
     const wallet = request.poolWallet || request.wallet;
     const tx = window.solanaWeb3.Transaction.from(Uint8Array.from(atob(request.unsignedTransaction), (c) => c.charCodeAt(0)));
     if (wallet !== market.poolWallet || tx.feePayer?.toBase58() !== wallet) throw new Error('The signing request does not match this market’s organizer wallet.');
@@ -426,10 +432,22 @@ const CLIENT = String.raw`
       });
     }
     if (act === 'settle') return run(() => settleMarket(m.id));
+    if (act === 'download-request' && state.signingRequest) {
+      const envelope = { state: 'awaiting_signature', market: m, signingRequest: state.signingRequest };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' }));
+      const anchor = document.createElement('a');
+      anchor.href = url; anchor.download = 'pending.json'; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return;
+    }
     if (act === 'wallet-sign') return run(() => signWithWallet(m));
     if (act === 'submit-signed') return run(() => {
-      const signedTransaction = $('#signed-tx').value.trim();
+      let signedTransaction = $('#signed-tx').value.trim();
       if (!signedTransaction) throw new Error('Paste the signed transaction first.');
+      if (signedTransaction.startsWith('{')) {
+        const signed = JSON.parse(signedTransaction);
+        if (signed.batchIndex !== state.signingRequest.batchIndex || typeof signed.signedTransaction !== 'string') throw new Error('The signed file must match the pending batch.');
+        signedTransaction = signed.signedTransaction;
+      }
       return settleMarket(m.id, { batchIndex: state.signingRequest.batchIndex, signedTransaction });
     });
     if (act === 'verify-receipt') return run(async () => { state.receiptCheck = await api('/api/receipts/' + encodeURIComponent(m.settlement.receiptId) + '/verify'); });

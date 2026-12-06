@@ -13,7 +13,7 @@
  *    Circle's faucet (https://faucet.circle.com, Solana Devnet) or, with
  *    --test-mint, from a test token minted here.
  * 4. Creates the pool's token account so bettors can pay into it.
- * Writes docs/devnet-funding.json with every signature.
+ * Writes the public funding record to the run's evidence directory.
  */
 
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -149,7 +149,7 @@ console.log('\nBalances now:');
 for (const role of ['POOL', 'ALICE', 'BOB', 'CAROL', 'FUNDER']) {
   console.log(`  ${role.padEnd(7)} ${(await solBalance(connection, keys[role].publicKey)).toFixed(4)} SOL · ${Number(await tokenBalance(connection, mint, keys[role].publicKey)) / 1e6} token`);
 }
-const proofDir = process.env.DEVNET_PROOF_DIR || 'docs';
+const proofDir = process.env.DEVNET_PROOF_DIR || 'run-evidence';
 mkdirSync(proofDir, { recursive: true });
 writeFileSync(join(proofDir, 'devnet-funding.json'), JSON.stringify({ ...record, generatedAt: new Date().toISOString() }, null, 2) + '\n');
 console.log('\nFunding complete. Next: npm run devnet:cycle');

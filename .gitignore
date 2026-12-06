@@ -14,6 +14,7 @@ secrets/
 
 # Local state written at runtime
 data/*
+run-evidence/
 !data/.gitkeep
 
 # OS noise and logs

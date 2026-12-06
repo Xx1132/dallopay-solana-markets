@@ -14,7 +14,7 @@ loadEnv();
 const rpc = process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com';
 const connection = new Connection(rpc, 'confirmed');
 await assertDevnet(connection);
-const proofDir = process.env.DEVNET_PROOF_DIR || 'docs';
+const proofDir = process.env.DEVNET_PROOF_DIR || 'run-evidence';
 const output = join(proofDir, 'devnet-receipt.json');
 if (existsSync(output)) {
   const existing = JSON.parse(readFileSync(output, 'utf8'));
