@@ -11,9 +11,12 @@
  * the memo in each transaction, and check the transfers against the plan.
  */
 
-import { canonicalHash } from './canonical.js';
+import { z } from 'zod';
+import { canonicalHash, canonicalJson } from './canonical.js';
 import { explorerTx, type ChainReader } from './chain.js';
-import type { SettlementMath } from './payout.js';
+import { computeSettlement, MAX_FEE_BPS, type SettlementMath } from './payout.js';
+import { PublicKey } from '@solana/web3.js';
+import bs58 from 'bs58';
 import type {
   Bet,
   Market,
@@ -26,6 +29,33 @@ import type {
 import { analyzeSettlementTransaction, memosOf } from './verify.js';
 
 export const MEMO_PREFIX = 'DPSR1';
+
+const address = z.string().min(32).max(44).refine((s) => {
+  try { return new PublicKey(s).toBase58() === s; } catch { return false; }
+});
+const signature = z.string().min(64).max(88).refine((s) => {
+  try { return bs58.decode(s).length === 64; } catch { return false; }
+});
+const units = z.string().regex(/^(0|[1-9]\d{0,19})$/).refine((s) => s.length < 20 || s <= '18446744073709551615');
+const side = z.enum(['YES', 'NO']);
+const index = z.number().int().positive().safe();
+const transfer = z.object({ kind: z.enum(['payout', 'fee']), wallet: address, amount: units }).strict();
+export const receiptInputSchema = z.object({
+  hash: z.string().regex(/^[a-f0-9]{64}$/),
+  plan: z.object({
+    schema: z.literal('dallopay.prediction-settlement/v1'),
+    receiptId: z.string().min(1), marketId: z.string().min(1), question: z.string().min(1),
+    outcome: side, mode: z.enum(['WINNERS', 'REFUND', 'EMPTY']), cluster: z.enum(['simulated', 'devnet']),
+    token: z.object({ mint: address, symbol: z.string().min(1), decimals: z.number().int().min(0).max(9) }).strict(),
+    poolWallet: address, feeWallet: address, feeBps: z.number().int().min(0).max(MAX_FEE_BPS),
+    resolvedAt: z.string().datetime(),
+    totals: z.object({ pool: units, yes: units, no: units, winning: units, losing: units, fee: units, paidOut: units }).strict(),
+    bets: z.array(z.object({ betId: z.string().min(1), wallet: address, side, amount: units, signature }).strict()),
+    payouts: z.array(z.object({ wallet: address, stake: units, payout: units }).strict()),
+    batches: z.array(z.object({ index, transfers: z.array(transfer) }).strict()).nonempty(),
+  }).strict(),
+  batches: z.array(z.object({ index, signature: signature.nullable() })).nonempty(),
+});
 
 export function receiptIdFor(marketId: string): string {
   return `RC-${marketId.replace(/^MK-/, '')}`;
@@ -45,9 +75,15 @@ export function summarize(math: SettlementMath): SettlementSummary {
 }
 
 /** Split the planned transfers into batches that fit one transaction each. The fee rides in the last batch. */
-export function planBatches(summary: SettlementSummary, feeWallet: string, poolWallet: string, batchSize: number): SettlementPlan['batches'] {
+function transfersFor(summary: SettlementSummary, feeWallet: string, poolWallet: string): PlannedTransfer[] {
   const transfers: PlannedTransfer[] = summary.payouts.map((p) => ({ kind: 'payout', wallet: p.wallet, amount: p.payout }));
   if (BigInt(summary.fee) > 0n && feeWallet !== poolWallet) transfers.push({ kind: 'fee', wallet: feeWallet, amount: summary.fee });
+  return transfers;
+}
+
+export function planBatches(summary: SettlementSummary, feeWallet: string, poolWallet: string, batchSize: number): SettlementPlan['batches'] {
+  if (!Number.isInteger(batchSize) || batchSize < 1) throw new RangeError('Batch size must be a positive integer.');
+  const transfers = transfersFor(summary, feeWallet, poolWallet);
   const batches: SettlementPlan['batches'] = [];
   for (let i = 0; i < transfers.length; i += batchSize) {
     batches.push({ index: batches.length + 1, transfers: transfers.slice(i, i + batchSize) });
@@ -57,11 +93,18 @@ export function planBatches(summary: SettlementSummary, feeWallet: string, poolW
   return batches;
 }
 
+function totalsFor(summary: SettlementSummary): SettlementPlan['totals'] {
+  return {
+    pool: summary.totalPool, yes: summary.yesPool, no: summary.noPool, winning: summary.winningPool,
+    losing: summary.losingPool, fee: summary.fee,
+    paidOut: summary.payouts.reduce((a, p) => a + BigInt(p.payout), 0n).toString(),
+  };
+}
+
 export function buildPlan(market: Market, confirmedBets: Bet[], batchSize: number, cluster: string): SettlementPlan {
   const resolution = market.resolution;
   if (!resolution) throw new Error('Market is not resolved.');
   const summary = resolution.preview;
-  const paidOut = summary.payouts.reduce((a, p) => a + BigInt(p.payout), 0n);
   return {
     schema: 'dallopay.prediction-settlement/v1',
     receiptId: receiptIdFor(market.id),
@@ -75,15 +118,7 @@ export function buildPlan(market: Market, confirmedBets: Bet[], batchSize: numbe
     feeWallet: market.feeWallet,
     feeBps: market.feeBps,
     resolvedAt: resolution.resolvedAt,
-    totals: {
-      pool: summary.totalPool,
-      yes: summary.yesPool,
-      no: summary.noPool,
-      winning: summary.winningPool,
-      losing: summary.losingPool,
-      fee: summary.fee,
-      paidOut: paidOut.toString(),
-    },
+    totals: totalsFor(summary),
     bets: confirmedBets.map((b) => ({ betId: b.id, wallet: b.wallet, side: b.side, amount: b.amountBaseUnits, signature: b.payment!.signature })),
     payouts: summary.payouts,
     batches: planBatches(summary, market.feeWallet, market.poolWallet, batchSize),
@@ -98,17 +133,34 @@ export function hashPlan(plan: SettlementPlan): string {
   return canonicalHash(plan);
 }
 
+type ReceiptProof = { hash: string; plan: SettlementPlan; batches: { index: number; signature: string | null }[] };
+
+function matchesSettlementRules({ plan, batches }: ReceiptProof): boolean {
+  const unique = (ids: (string | number | null)[]) => new Set(ids).size === ids.length;
+  if (plan.receiptId !== receiptIdFor(plan.marketId) || batches.length !== plan.batches.length ||
+      !unique(batches.map((b) => b.index)) || !unique(batches.map((b) => b.signature)) ||
+      !plan.batches.every((b, i) => b.index === i + 1) ||
+      !unique(plan.bets.map((b) => b.betId)) || !unique(plan.bets.map((b) => b.signature)) ||
+      plan.bets.some((b) => b.amount === '0' || b.wallet === plan.poolWallet || b.wallet === plan.feeWallet)) return false;
+  const stakes = plan.bets.map((b, order) => ({ ...b, order, amount: BigInt(b.amount) }));
+  const summary = summarize(computeSettlement(stakes, plan.outcome, plan.feeBps));
+  return plan.mode === summary.mode && canonicalJson(plan.totals) === canonicalJson(totalsFor(summary)) &&
+    canonicalJson(plan.payouts) === canonicalJson(summary.payouts) &&
+    canonicalJson(plan.batches.flatMap((b) => b.transfers)) === canonicalJson(transfersFor(summary, plan.feeWallet, plan.poolWallet));
+}
+
 /**
  * Verify a receipt: re-hash the plan, then read every batch transaction and
  * check its memo against the recomputed hash and its transfers against the plan.
  */
 export async function verifyReceipt(
-  receipt: { hash: string; plan: SettlementPlan; batches: { index: number; signature: string | null }[] },
+  receipt: ReceiptProof,
   reader: ChainReader,
   now: Date = new Date(),
 ): Promise<ReceiptVerification> {
   const recomputedHash = hashPlan(receipt.plan);
   const hashMatches = recomputedHash === receipt.hash;
+  const planMatches = matchesSettlementRules(receipt);
   const onchain: ReceiptCheck[] = [];
   for (const planned of receipt.plan.batches) {
     const record = receipt.batches.find((b) => b.index === planned.index);
@@ -129,6 +181,7 @@ export async function verifyReceipt(
       mint: receipt.plan.token.mint,
       transfers: planned.transfers,
     });
+    checks.push({ name: 'transaction_signature_matches', ok: tx.transaction.signatures[0] === signature, detail: 'RPC transaction signature matches the recorded batch.' });
     const memo = memosOf(tx).find((m) => m.startsWith(MEMO_PREFIX)) ?? null;
     onchain.push({
       batch: planned.index,
@@ -142,7 +195,8 @@ export async function verifyReceipt(
   }
   return {
     receiptId: receipt.plan.receiptId,
-    verified: hashMatches && onchain.length > 0 && onchain.every((c) => c.ok),
+    verified: hashMatches && planMatches && onchain.length > 0 && onchain.every((c) => c.ok),
+    planMatches,
     storedHash: receipt.hash,
     recomputedHash,
     hashMatches,

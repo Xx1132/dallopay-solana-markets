@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "scripts": {
     "start": "tsx src/server.ts",
@@ -15,9 +15,10 @@
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "wallet:new": "tsx scripts/new-wallet.ts",
-    "faucet:pow": "tsx scripts/faucet-pow.ts",
+    "wallet:sign": "tsx scripts/sign-batch.ts",
     "devnet:fund": "tsx scripts/devnet-fund.ts",
-    "devnet:cycle": "tsx scripts/devnet-cycle.ts"
+    "devnet:cycle": "tsx scripts/devnet-cycle.ts",
+    "devnet:verify": "tsx scripts/devnet-verify.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

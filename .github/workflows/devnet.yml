@@ -1,0 +1,49 @@
+name: Devnet settlement proof
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  exercise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SOLANA_MODE: devnet
+      SOLANA_RPC_URL: https://api.devnet.solana.com
+      FAUCET_WAIT_SECONDS: '1200'
+      DEVNET_PROOF_DIR: run-evidence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Prepare disposable devnet wallets
+        env:
+          PUBLIC_FUNDER_FILE: ${{ runner.temp }}/devnet-public-address.txt
+        run: npm run devnet:fund -- --wallets-only
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devnet-public-funder
+          path: ${{ runner.temp }}/devnet-public-address.txt
+          if-no-files-found: error
+          retention-days: 1
+      - name: Fund devnet wallets and create test SPL mint
+        run: npm run devnet:fund -- --test-mint
+      - name: Run market from deposits to finalized payout
+        run: npm run devnet:cycle
+      - name: Verify public receipt again using RPC
+        run: |
+          node --import tsx scripts/devnet-verify.ts run-evidence/devnet-receipt.json
+          node -p "JSON.stringify(require('./run-evidence/devnet-receipt.json'))"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devnet-settlement-proof
+          path: |
+            run-evidence/devnet-receipt.json
+            run-evidence/devnet-funding.json
+          if-no-files-found: error
+          retention-days: 14

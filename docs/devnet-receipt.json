@@ -1,0 +1,10 @@
+{
+  "status": "not_verified",
+  "network": "solana-devnet",
+  "attemptDate": "2026-12-06",
+  "stage": "getGenesisHash",
+  "reason": "The local run could not resolve api.devnet.solana.com (ENOTFOUND). No local deposits or payouts were broadcast.",
+  "receipt": null,
+  "deposits": [],
+  "settlementTransactions": []
+}

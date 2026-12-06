@@ -18,6 +18,7 @@ export type RejectCode =
   | 'market_closed'
   | 'transaction_failed'
   | 'transaction_not_found'
+  | 'transaction_time_unavailable'
   | 'no_transfer_found';
 
 export interface TokenInfo {
@@ -129,16 +130,18 @@ export interface SettlementPlan {
   batches: { index: number; transfers: PlannedTransfer[] }[];
 }
 
-export type BatchStatus = 'PENDING' | 'SENT' | 'CONFIRMED';
+export type BatchStatus = 'PENDING' | 'AWAITING_SIGNATURE' | 'SENT' | 'CONFIRMED';
 
 export interface BatchRecord {
   index: number;
   memo: string;
   status: BatchStatus;
   signature: string | null;
-  /** Signed transaction (base64) kept between signing and confirmation so a retry resends the same bytes. */
+  /** Unsigned transaction awaiting the pool wallet, or the signed bytes retained for safe rebroadcast. */
   wire: string | null;
   lastValidBlockHeight: number | null;
+  /** RPC context slot used to locate the draft blockhash for offline signing after expiry. */
+  blockhashSlot?: number;
   slot: number | null;
   blockTime: number | null;
   sendAttempts: number;
@@ -166,6 +169,7 @@ export interface ReceiptCheck {
 export interface ReceiptVerification {
   receiptId: string;
   verified: boolean;
+  planMatches: boolean;
   storedHash: string;
   recomputedHash: string;
   hashMatches: boolean;

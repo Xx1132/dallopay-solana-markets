@@ -22,8 +22,10 @@ function encode(value: unknown, path: string): string {
     if (!Number.isSafeInteger(value)) throw new TypeError(`${path}: only safe integers are canonical, got ${value}`);
     return String(value);
   }
-  if (Array.isArray(value)) return `[${value.map((item, i) => encode(item, `${path}[${i}]`)).join(',')}]`;
+  if (Array.isArray(value)) return `[${Array.from(value, (item, i) => encode(item, `${path}[${i}]`)).join(',')}]`;
   if (typeof value === 'object') {
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) throw new TypeError(`${path}: expected a plain JSON object`);
     const entries = Object.entries(value as Record<string, unknown>);
     for (const [key, item] of entries) {
       if (item === undefined) throw new TypeError(`${path}.${key}: undefined is not canonical`);

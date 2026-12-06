@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { RailError } from '../src/service.js';
+import type { SettlementSender } from '../src/chain.js';
+import { hashPlan, memoFor, receiptInputSchema, verifyReceipt } from '../src/receipt.js';
+import { MarketService, RailError } from '../src/service.js';
+import { simulatedSender } from '../src/simulated.js';
+import { Store } from '../src/store.js';
 import { pay, simRuntime, wallet } from './helpers.js';
 
 async function market(rt: ReturnType<typeof simRuntime>, minutes = 60) {
@@ -235,4 +242,95 @@ test('settling before resolution is refused', async () => {
   const m = await market(rt);
   await rejects(rt.service.settleMarket(m.id), 'not_resolved');
   await rejects(rt.service.resolveMarket(m.id, { outcome: 'MAYBE' }), 'invalid_outcome');
+});
+
+test('concurrent verification in different markets can claim a payment only once', async () => {
+  const rt = simRuntime();
+  const payer = wallet();
+  const [a, b] = await Promise.all([market(rt), market(rt)]);
+  const quotes = await Promise.all([a, b].map((m) =>
+    rt.service.quoteBet(m.id, { wallet: payer, side: 'YES', amount: '1' })));
+  const signature = rt.ledger!.record({
+    feePayer: payer,
+    transfers: [{ from: payer, to: a.poolWallet, mint: a.token.mint, decimals: 6, amount: 1_000_000n }],
+    references: quotes.map((q) => q.reference),
+  });
+  const results = await Promise.all(quotes.map((q) => rt.service.verifyBet(q.marketId, q.id, { signature })));
+  assert.equal(results.filter((r) => r.state === 'confirmed').length, 1);
+  assert.equal(results.filter((r) => r.code === 'duplicate_signature').length, 1);
+});
+
+test('payment at the expiration instant is late; a missing chain time cannot bypass expiry', async () => {
+  const rt = simRuntime();
+  const m = await market(rt);
+  const bet = await rt.service.quoteBet(m.id, { wallet: wallet(), side: 'YES', amount: '1', ttlSeconds: 30 });
+  const sig = pay(rt, bet.id);
+  const tx = rt.ledger!.transactions.get(sig)!;
+  tx.blockTime = null;
+  assert.equal((await rt.service.verifyBet(m.id, bet.id)).code, 'transaction_time_unavailable');
+  await rejects(rt.service.resolveMarket(m.id, { outcome: 'YES' }), 'payment_proof_pending');
+  tx.blockTime = Date.parse(bet.expiresAt) / 1000;
+  assert.equal((await rt.service.verifyBet(m.id, bet.id)).code, 'quote_expired');
+});
+
+test('a matching memo cannot validate inconsistent settlement accounting', async () => {
+  const rt = simRuntime();
+  const m = await market(rt);
+  await rt.service.resolveMarket(m.id, { outcome: 'YES' });
+  const settled = await rt.service.settleMarket(m.id);
+  const doc = rt.service.receiptDocument(settled.settlement!.receiptId);
+  assert.equal(receiptInputSchema.safeParse(doc).success, true);
+  const forged = structuredClone(doc);
+  forged.plan.totals.paidOut = '1';
+  forged.hash = hashPlan(forged.plan);
+  forged.batches[0].signature = rt.ledger!.record({
+    feePayer: m.poolWallet, transfers: [], memo: memoFor(forged.plan, forged.hash, 1),
+  });
+  const result = await verifyReceipt(forged, rt.reader);
+  assert.ok(result.hashMatches && result.onchain.every((b) => b.ok));
+  assert.equal(result.planMatches, false);
+  assert.equal(result.verified, false);
+  forged.plan.totals.paidOut = 'invalid';
+  assert.equal(receiptInputSchema.safeParse(forged).success, false);
+});
+
+test('wallet signing request survives restart, rejects changed bytes and broadcasts once', async () => {
+  const rt = simRuntime();
+  const dir = mkdtempSync(join(tmpdir(), 'rail-wallet-test-'));
+  const delegate = simulatedSender(rt.ledger!, rt.config.poolWallet);
+  const sender: SettlementSender = {
+    ...delegate,
+    async build(transfers, memo, token) {
+      const batch = await delegate.build(transfers, memo, token);
+      return { ...batch, signature: null };
+    },
+    acceptSignature(unsigned, signed) {
+      assert.equal(unsigned, signed);
+      return JSON.parse(Buffer.from(signed, 'base64').toString()).signature;
+    },
+  };
+  let store = new Store(dir);
+  const start = () => new MarketService({ config: rt.config, store, reader: rt.ledger!, sender, now: rt.clock.now });
+  try {
+    let service = start();
+    const m = service.createMarket({ question: 'Will this market settle?' });
+    await service.resolveMarket(m.id, { outcome: 'YES' });
+    const request = (await service.settleMarket(m.id)).settlement!.batches[0];
+    assert.equal(request.status, 'AWAITING_SIGNATURE');
+    const wire = request.wire!;
+    assert.throws(() => new Store(dir), /only one rail/);
+    store.close();
+    store = new Store(dir);
+    service = start();
+    assert.equal((await service.settleMarket(m.id)).settlement!.batches[0].wire, wire);
+    await rejects(service.settleMarket(m.id, { batchIndex: 1, signedTransaction: 'changed' }), 'invalid_wallet_signature');
+    assert.equal(rt.ledger!.transactions.size, 0);
+    const results = await Promise.all([1, 2].map(() => service.settleMarket(m.id, { batchIndex: 1, signedTransaction: wire })));
+    assert.ok(results.every((r) => r.status === 'SETTLED'));
+    assert.equal(rt.ledger!.transactions.size, 1);
+    assert.equal((await service.verifyReceipt(results[0].settlement!.receiptId)).verified, true);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

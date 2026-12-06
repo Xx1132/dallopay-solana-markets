@@ -37,7 +37,6 @@ export function ata(mint: string, owner: string): string {
 export class SimulatedLedger implements ChainReader, SettlementSender {
   readonly transactions = new Map<string, ParsedTransaction>();
   private readonly byAddress = new Map<string, string[]>();
-  private readonly pendingWires = new Map<string, string>();
   private slot = 300_000_000;
   blockHeight = 280_000_000;
   /** Test hooks. */
@@ -57,22 +56,27 @@ export class SimulatedLedger implements ChainReader, SettlementSender {
       return keys.length - 1;
     };
     indexOf(input.feePayer, true, true);
-    const balances: TokenBalance[] = [];
+    const accounts = new Map<number, { mint: string; owner: string; decimals: number; outgoing: bigint; incoming: bigint }>();
     const instructions: ParsedInstruction[] = [];
     for (const t of input.transfers) {
       const source = ata(t.mint, t.from);
       const destination = ata(t.mint, t.to);
       const si = indexOf(source, false, true);
       const di = indexOf(destination, false, true);
-      if (!balances.some((b) => b.accountIndex === si)) balances.push({ accountIndex: si, mint: t.mint, owner: t.from });
-      if (!balances.some((b) => b.accountIndex === di)) balances.push({ accountIndex: di, mint: t.mint, owner: t.to });
+      if (!accounts.has(si)) accounts.set(si, { mint: t.mint, owner: t.from, decimals: t.decimals, outgoing: 0n, incoming: 0n });
+      if (!accounts.has(di)) accounts.set(di, { mint: t.mint, owner: t.to, decimals: t.decimals, outgoing: 0n, incoming: 0n });
+      accounts.get(si)!.outgoing += t.amount;
+      accounts.get(di)!.incoming += t.amount;
       indexOf(t.mint);
       instructions.push({
         programId: TOKEN_PROGRAM,
         program: 'spl-token',
         parsed: {
           type: 'transferChecked',
-          info: { source, destination, mint: t.mint, authority: t.from, tokenAmount: { amount: t.amount.toString(), decimals: t.decimals } },
+          info: {
+            source, destination, mint: t.mint, tokenAmount: { amount: t.amount.toString(), decimals: t.decimals },
+            ...(input.references?.length ? { multisigAuthority: t.from, signers: input.references } : { authority: t.from }),
+          },
         },
       });
     }
@@ -81,11 +85,15 @@ export class SimulatedLedger implements ChainReader, SettlementSender {
     indexOf(TOKEN_PROGRAM);
     if (input.memo) indexOf(MEMO_PROGRAM);
 
+    const balances = (when: 'pre' | 'post'): TokenBalance[] => [...accounts].map(([accountIndex, a]) => ({
+      accountIndex, owner: a.owner, mint: a.mint,
+      uiTokenAmount: { decimals: a.decimals, amount: (when === 'pre' || input.failed ? a.outgoing : a.incoming).toString() },
+    }));
     this.slot += 3;
     const tx: ParsedTransaction = {
       slot: this.slot,
       blockTime: Math.floor(this.now().getTime() / 1000),
-      meta: { err: input.failed ? { InstructionError: [0, 'Custom'] } : null, preTokenBalances: balances, postTokenBalances: balances },
+      meta: { err: input.failed ? { InstructionError: [0, 'Custom'] } : null, preTokenBalances: balances('pre'), postTokenBalances: balances('post') },
       transaction: { signatures: [signature], message: { accountKeys: keys, instructions } },
     };
     this.transactions.set(signature, tx);

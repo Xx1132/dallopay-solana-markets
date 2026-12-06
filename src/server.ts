@@ -16,18 +16,20 @@
  */
 
 import { pathToFileURL } from 'node:url';
-import { Connection } from '@solana/web3.js';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { Connection, PublicKey } from '@solana/web3.js';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import QRCode from 'qrcode';
 import { parseAmount } from './amount.js';
 import { explorerAddress, explorerTx, RpcReader, type ChainReader, type SettlementSender } from './chain.js';
 import { isWallet, loadConfig, type AppConfig } from './config.js';
 import { DevnetSender } from './devnet.js';
-import { verifyReceipt } from './receipt.js';
+import { receiptInputSchema, verifyReceipt } from './receipt.js';
 import { MarketService, RailError } from './service.js';
 import { SimulatedLedger, simulatedSender } from './simulated.js';
 import { Store } from './store.js';
-import type { Bet, Market, SettlementPlan } from './types.js';
+import type { Bet, Market } from './types.js';
 import { dashboardHtml } from './ui.js';
 
 export interface Runtime {
@@ -48,7 +50,7 @@ export function createRuntime(config: AppConfig, options: { now?: () => Date; co
     sender = simulatedSender(ledger, config.poolWallet);
   } else {
     reader = new RpcReader(config.rpcUrl);
-    sender = new DevnetSender(new Connection(config.rpcUrl, 'confirmed'), config.poolSigner!);
+    sender = new DevnetSender(new Connection(config.rpcUrl, 'confirmed'), config.poolSigner ?? new PublicKey(config.poolWallet));
   }
   const service = new MarketService({ config, store, reader, sender, now: options.now, confirmTimeoutMs: options.confirmTimeoutMs, pollMs: options.pollMs });
   return { config, service, reader, ledger };
@@ -126,6 +128,10 @@ export function createApp(runtime: Runtime): express.Express {
     res.setHeader('content-security-policy', "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'");
     res.type('html').send(dashboardHtml(config));
   });
+  if (config.mode === 'devnet') {
+    const sdk = createRequire(import.meta.url).resolve('@solana/web3.js');
+    app.get('/assets/solana-web3.min.js', (_req, res) => res.sendFile(join(dirname(sdk), 'index.iife.min.js')));
+  }
 
   app.get('/api/config', (_req, res) => {
     res.json({
@@ -137,6 +143,7 @@ export function createApp(runtime: Runtime): express.Express {
       feeBps: config.feeBps,
       quoteTtlSeconds: config.quoteTtlSeconds,
       operatorTokenRequired: Boolean(config.operatorToken),
+      signerMode: config.mode === 'simulated' ? 'simulated' : config.poolSigner ? 'local' : 'external',
       links: { pool: explorerAddress(config.poolWallet, config.cluster), mint: explorerAddress(config.token.mint, config.cluster) },
     });
   });
@@ -166,8 +173,31 @@ export function createApp(runtime: Runtime): express.Express {
   app.post('/api/markets/:id/settle', wrap(async (req, res) => {
     operator(req);
     const id = String(req.params.id);
+    const { batchIndex, signedTransaction } = req.body ?? {};
+    const signing = batchIndex !== undefined || signedTransaction !== undefined;
+    if (signing && (!Number.isSafeInteger(batchIndex) || batchIndex < 1 ||
+        typeof signedTransaction !== 'string' || signedTransaction.length > 1700 || !signedTransaction.length)) {
+      throw new RailError(400, 'invalid_signed_batch', 'Provide the batch index and its signed base64 transaction.');
+    }
     try {
-      return { state: 'settled', market: marketView(service, await service.settleMarket(id)) };
+      const market = await service.settleMarket(id, signing ? { batchIndex, signedTransaction } : undefined);
+      const next = market.settlement?.batches.find((b) => b.status === 'AWAITING_SIGNATURE');
+      if (next) {
+        res.status(202);
+        return {
+          state: 'awaiting_signature',
+          signingRequest: {
+            batchIndex: next.index,
+            unsignedTransaction: next.wire,
+            wallet: market.poolWallet,
+            poolWallet: market.poolWallet,
+            lastValidBlockHeight: next.lastValidBlockHeight,
+            blockhashSlot: next.blockhashSlot,
+          },
+          market: marketView(service, market),
+        };
+      }
+      return { state: 'settled', market: marketView(service, market) };
     } catch (error) {
       if (error instanceof RailError && error.status === 202) {
         res.status(202);
@@ -180,10 +210,10 @@ export function createApp(runtime: Runtime): express.Express {
   app.get('/api/receipts/:id', wrap((req) => service.receiptDocument(String(req.params.id))));
   app.get('/api/receipts/:id/verify', wrap((req) => service.verifyReceipt(String(req.params.id))));
   app.post('/api/receipts/verify', wrap((req) => {
-    const body = req.body as { hash?: unknown; plan?: SettlementPlan; batches?: { index: number; signature: string | null }[] };
-    if (typeof body?.hash !== 'string' || !body.plan || !Array.isArray(body.batches) || !Array.isArray(body.plan.batches)) {
-      throw new RailError(400, 'invalid_receipt', 'Send {hash, plan, batches} as in GET /api/receipts/:id.');
-    }
+    const parsed = receiptInputSchema.safeParse(req.body);
+    if (!parsed.success) throw new RailError(400, 'invalid_receipt', 'Provide the full receipt document returned by GET /api/receipts/:id.');
+    const body = parsed.data;
+    if (body.plan.cluster !== config.cluster) throw new RailError(400, 'cluster_mismatch', 'Receipt and rail must use the same cluster.');
     return verifyReceipt({ hash: body.hash, plan: body.plan, batches: body.batches }, runtime.reader);
   }));
 
@@ -223,13 +253,16 @@ export function createApp(runtime: Runtime): express.Express {
       res.status(400).json({ error: { code: 'invalid_json', message: 'The request body is not valid JSON.' } });
       return;
     }
-    console.error(error);
-    res.status(500).json({ error: { code: 'internal_error', message: error instanceof Error ? error.message.slice(0, 200) : 'Unexpected error.' } });
+    console.error('Request failed:', error instanceof Error ? error.name : 'UnknownError');
+    res.status(500).json({ error: { code: 'internal_error', message: 'The rail could not complete this request. Check the server and RPC connection.' } });
   });
   return app;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { existsSync } = await import('node:fs');
+  const envFile = process.env.RAIL_ENV_FILE || '.env';
+  if (existsSync(envFile)) process.loadEnvFile(envFile);
   const config = loadConfig();
   const app = createApp(createRuntime(config));
   app.listen(config.port, config.host, () => {

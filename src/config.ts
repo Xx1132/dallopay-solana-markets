@@ -23,7 +23,7 @@ export interface AppConfig {
   host: string;
   token: TokenInfo;
   poolWallet: string;
-  /** Devnet only: the market organizer's pool key, used to sign settlement batches. Never logged or returned. */
+  /** Set only when the organizer explicitly enables the local test signer. */
   poolSigner: Keypair | null;
   feeWallet: string;
   feeBps: number;
@@ -51,7 +51,14 @@ export function isWallet(value: unknown): value is string {
 export function keypairFromSecret(raw: string): Keypair {
   const text = raw.trim();
   let bytes: Uint8Array;
-  if (text.startsWith('[')) bytes = Uint8Array.from(JSON.parse(text) as number[]);
+  if (text.startsWith('[')) {
+    let parsed: unknown;
+    try { parsed = JSON.parse(text); } catch { throw new ConfigError('Invalid keypair JSON.'); }
+    if (!Array.isArray(parsed) || !parsed.every((x) => Number.isInteger(x) && x >= 0 && x <= 255)) {
+      throw new ConfigError('Invalid keypair bytes.');
+    }
+    bytes = Uint8Array.from(parsed);
+  }
   else bytes = bs58.decode(text);
   if (bytes.length === 64) return Keypair.fromSecretKey(bytes);
   if (bytes.length === 32) return Keypair.fromSeed(bytes);
@@ -81,17 +88,32 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   const decimals = int(env, 'TOKEN_DECIMALS', 6, 0, 9);
-  const token: TokenInfo = { mint: env.TOKEN_MINT || DEVNET_USDC_MINT, symbol: env.TOKEN_SYMBOL || 'USDC', decimals };
-  if (!isWallet(token.mint) && !looksLikeMint(token.mint)) throw new ConfigError('TOKEN_MINT is not a valid address.');
+  const mint = env.TOKEN_MINT || DEVNET_USDC_MINT;
+  if (!looksLikeMint(mint)) throw new ConfigError('TOKEN_MINT is not a valid address.');
+  const symbol = env.TOKEN_SYMBOL || (mint === DEVNET_USDC_MINT ? 'USDC' : 'TEST-SPL');
+  if (mode === 'devnet' && mint === DEVNET_USDC_MINT && decimals !== 6) throw new ConfigError('Devnet USDC has six decimals.');
+  if (mode === 'devnet' && mint !== DEVNET_USDC_MINT && symbol.toUpperCase() === 'USDC') {
+    throw new ConfigError('Use a distinct TOKEN_SYMBOL for a custom test mint.');
+  }
+  const token: TokenInfo = { mint, symbol, decimals };
 
   let poolSigner: Keypair | null = null;
   let poolWallet: string;
   let feeWallet: string;
   if (mode === 'devnet') {
-    if (!env.POOL_SECRET_KEY) throw new ConfigError('Devnet mode needs POOL_SECRET_KEY (the market organizer\'s devnet test key).');
-    poolSigner = keypairFromSecret(env.POOL_SECRET_KEY);
-    poolWallet = poolSigner.publicKey.toBase58();
-    if (env.POOL_WALLET && env.POOL_WALLET !== poolWallet) throw new ConfigError('POOL_WALLET does not match POOL_SECRET_KEY.');
+    const signerMode = env.SIGNER_MODE || 'external';
+    if (signerMode === 'external') {
+      if (env.POOL_SECRET_KEY) throw new ConfigError('External signing accepts only the public POOL_WALLET. Remove POOL_SECRET_KEY from the server environment.');
+      if (!env.POOL_WALLET) throw new ConfigError('Set the organizer public POOL_WALLET for external signing. Local demo signing requires SIGNER_MODE=local and POOL_SECRET_KEY.');
+      poolWallet = env.POOL_WALLET;
+    } else if (signerMode === 'local') {
+      if (!env.POOL_SECRET_KEY) throw new ConfigError('Local devnet signing requires POOL_SECRET_KEY.');
+      poolSigner = keypairFromSecret(env.POOL_SECRET_KEY);
+      poolWallet = poolSigner.publicKey.toBase58();
+      if (env.POOL_WALLET && env.POOL_WALLET !== poolWallet) throw new ConfigError('POOL_WALLET does not match POOL_SECRET_KEY.');
+    } else {
+      throw new ConfigError('SIGNER_MODE must be external or local.');
+    }
     feeWallet = env.FEE_WALLET || poolWallet;
     if ((env.OPERATOR_TOKEN ?? '').length < 24) throw new ConfigError('Devnet mode needs OPERATOR_TOKEN of at least 24 characters.');
   } else {
@@ -120,7 +142,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     feeBps: int(env, 'FEE_BPS', 200, 0, MAX_FEE_BPS),
     operatorToken,
     // The simulated ledger lives in memory, so its markets do too unless DATA_DIR is set.
-    dataDir: env.DATA_DIR === '' ? null : env.DATA_DIR || (mode === 'devnet' ? 'data' : null),
+    dataDir: env.DATA_DIR || (mode === 'devnet' ? 'data' : null),
     quoteTtlSeconds: int(env, 'QUOTE_TTL_SECONDS', 900, 15, 86_400),
     minBetBaseUnits: minBet,
     maxBetBaseUnits: maxBet,

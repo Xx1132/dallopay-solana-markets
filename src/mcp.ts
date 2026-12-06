@@ -9,7 +9,8 @@
  *
  * The adapter talks to a running rail over HTTP (RAIL_URL). It holds no wallet
  * key: bettors sign in their own wallets, and settlement is signed by the rail's
- * configured pool key only when the operator token is supplied.
+ * organizer's external wallet in the default devnet mode. The operator token
+ * authorizes a request to the rail and cannot sign a Solana transaction.
  *
  * Run: RAIL_URL=http://127.0.0.1:3000 [RAIL_OPERATOR_TOKEN=...] npm run mcp
  */
@@ -44,7 +45,7 @@ export function createRailClient(options: { baseUrl: string; operatorToken?: str
       if (!options.operatorToken) throw new RailHttpError(401, 'operator_token_required', 'Set RAIL_OPERATOR_TOKEN for the MCP adapter to resolve and settle markets.');
       headers['x-operator-token'] = options.operatorToken;
     }
-    const res = await doFetch(new URL(path, base), { ...init, headers, signal: AbortSignal.timeout(options.timeoutMs ?? 120_000) });
+    const res = await doFetch(new URL(path, base), { ...init, headers, redirect: 'error', signal: AbortSignal.timeout(options.timeoutMs ?? 120_000) });
     const body = (await res.json().catch(() => ({}))) as { error?: { code: string; message: string } };
     if (!res.ok && res.status !== 202) throw new RailHttpError(res.status, body.error?.code ?? 'http_error', body.error?.message ?? `HTTP ${res.status}`);
     return body;
@@ -155,18 +156,23 @@ export function createMcpServer(client: RailClient): McpServer {
     {
       title: 'Resolve a market and settle the winners',
       description:
-        'Operator action. Fix the outcome (YES or NO), compute pro-rata payouts, send them from the pool wallet with a Solana Memo that commits to the receipt hash, and return the receipt. Moves funds (devnet test tokens in devnet mode). Safe to call again: it resumes without paying twice.',
-      inputSchema: { market_id: z.string().min(4), outcome: z.enum(['YES', 'NO']), note: z.string().max(200).optional() },
+        'Operator action. Fix a YES/NO outcome and prepare pro-rata payouts and their Memo. In external signing mode, return the exact unsigned batch for the organizer wallet. Resume with that signed transaction to broadcast devnet test tokens. Repeat until settled.',
+      inputSchema: {
+        market_id: z.string().min(4), outcome: z.enum(['YES', 'NO']), note: z.string().max(200).optional(),
+        signed_batch: z.object({ batchIndex: z.number().int().positive(), signedTransaction: z.string().min(1).max(1700) }).optional(),
+      },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
-    async ({ market_id, outcome, note }) =>
+    async ({ market_id, outcome, note, signed_batch }) =>
       safely(async () => {
         await client.post(`/api/markets/${enc(market_id)}/resolve`, { outcome, note }, true);
-        const r = (await client.post(`/api/markets/${enc(market_id)}/settle`, {}, true)) as { state: string; message?: string; market: Json };
+        const r = (await client.post(`/api/markets/${enc(market_id)}/settle`, signed_batch ?? {}, true)) as { state: string; message?: string; signingRequest?: Json; market: Json };
         const s = r.market.settlement as Json | null;
         const resolution = r.market.resolution as Json;
         return {
           state: r.state,
+          signing_request: r.signingRequest ?? null,
+          wallet_signing_envelope: r.signingRequest ? { state: r.state, signingRequest: r.signingRequest, market: r.market } : undefined,
           message: r.message ?? null,
           market_id,
           outcome,

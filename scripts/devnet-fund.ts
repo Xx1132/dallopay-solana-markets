@@ -7,10 +7,8 @@
  * 1. Creates the missing devnet test keys in .env: POOL (market organizer's pool),
  *    FEE (rail fee wallet), FUNDER, and three bettors ALICE, BOB, CAROL; plus
  *    OPERATOR_TOKEN and SOLANA_MODE=devnet. Prints public addresses only.
- * 2. Requests devnet SOL for FUNDER with the RPC `requestAirdrop` method (what
- *    `solana airdrop` calls). api.devnet.solana.com has closed that method
- *    (HTTP 410), so it goes to AIRDROP_RPC_URL, by default Alchemy's public
- *    devnet endpoint. FUNDER then forwards a little SOL for fees.
+ * 2. Requests test SOL using the RPC requestAirdrop method. If unavailable,
+ *    waits for the same public funder address to receive a faucet transfer.
  * 3. Distributes USDC from FUNDER to the bettors. FUNDER's USDC comes from
  *    Circle's faucet (https://faucet.circle.com, Solana Devnet) or, with
  *    --test-mint, from a test token minted here.
@@ -19,26 +17,28 @@
  */
 
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from '@solana/web3.js';
 import {
   createAssociatedTokenAccountIdempotentInstruction,
   createMint,
   createTransferCheckedInstruction,
   getAssociatedTokenAddressSync,
+  getMint,
   getOrCreateAssociatedTokenAccount,
   mintTo,
 } from '@solana/spl-token';
 import { DEVNET_USDC_MINT } from '../src/config.js';
+import { assertDevnet } from '../src/chain.js';
 import { ensureKey, ensureToken, explorer, loadEnv, refuseMainnet, remember, sleep, solBalance, tokenBalance } from './lib.js';
 
 const DECIMALS = 6;
-const U = 10n ** BigInt(DECIMALS);
 const TARGETS: Record<string, bigint> = { ALICE: 2_500_000n, BOB: 2_000_000n, CAROL: 1_500_000n };
 
 loadEnv();
 const testMint = process.argv.includes('--test-mint');
 const rpcUrl = process.env.SOLANA_RPC_URL || 'https://api.devnet.solana.com';
-const airdropUrl = process.env.AIRDROP_RPC_URL || 'https://solana-devnet.g.alchemy.com/v2/demo';
+const airdropUrl = process.env.AIRDROP_RPC_URL || rpcUrl;
 refuseMainnet(rpcUrl);
 refuseMainnet(airdropUrl);
 const connection = new Connection(rpcUrl, 'confirmed');
@@ -61,38 +61,39 @@ ensureToken('OPERATOR_TOKEN');
 for (const [role, key] of Object.entries(keys)) record.wallets[role.toLowerCase()] = key.publicKey.toBase58();
 console.log('\nDevnet test wallets (public keys):');
 for (const [role, address] of Object.entries(record.wallets)) console.log(`  ${role.padEnd(7)} ${address}`);
+if (process.argv.includes('--wallets-only')) {
+  if (process.env.PUBLIC_FUNDER_FILE) writeFileSync(process.env.PUBLIC_FUNDER_FILE, record.wallets.funder + '\n');
+  process.exit(0);
+}
+
+// Verify the actual ledger even if a custom RPC URL has an ambiguous hostname.
+await assertDevnet(connection);
 
 // --- SOL ---------------------------------------------------------------------
 const funder = keys.FUNDER;
-if ((await solBalance(connection, funder.publicKey)) < 0.3) {
+const fundingThreshold = 0.09;
+if ((await solBalance(connection, funder.publicKey)) < fundingThreshold) {
   console.log(`\nRequesting 1 devnet SOL for FUNDER via requestAirdrop at ${new URL(airdropUrl).host} …`);
-  let signature: string | null = null;
-  let last = '';
-  // Public faucets rate-limit bursts (HTTP 429 with an empty body); back off and retry for a few minutes.
-  for (const wait of [0, 15, 30, 60, 90, 120]) {
-    if (wait) {
-      console.log(`  faucet answered ${last}; retrying in ${wait}s`);
-      await sleep(wait * 1000);
-    }
-    const res = await fetch(airdropUrl, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'requestAirdrop', params: [funder.publicKey.toBase58(), LAMPORTS_PER_SOL] }),
-    });
-    const text = await res.text();
-    const body = (text ? JSON.parse(text) : {}) as { result?: string; error?: { message: string } };
-    if (body.result) {
-      signature = body.result;
-      break;
-    }
-    last = body.error?.message ?? `HTTP ${res.status}`;
+  const airdrop = new Connection(airdropUrl, { commitment: 'confirmed', disableRetryOnRateLimit: true });
+  let signature: string | undefined;
+  try {
+    await assertDevnet(airdrop);
+    signature = await airdrop.requestAirdrop(funder.publicKey, LAMPORTS_PER_SOL);
+  } catch {
+    console.log('The RPC airdrop was unavailable. Waiting for a devnet faucet deposit.');
   }
-  if (!signature) throw new Error(`Airdrop refused (${last}). Fund ${funder.publicKey.toBase58()} at https://faucet.solana.com and run again.`);
-  for (let i = 0; i < 30 && (await solBalance(connection, funder.publicKey)) < 0.3; i++) await sleep(2000);
-  step('requestAirdrop 1 SOL -> FUNDER', signature);
+  const waitSeconds = Number(process.env.FAUCET_WAIT_SECONDS || 90);
+  if (!Number.isSafeInteger(waitSeconds) || waitSeconds < 0 || waitSeconds > 1500) throw new Error('Invalid FAUCET_WAIT_SECONDS.');
+  console.log(`Devnet public funding address: ${funder.publicKey.toBase58()} (needs at least ${fundingThreshold} test SOL)`);
+  const deadline = Date.now() + waitSeconds * 1000;
+  while ((await solBalance(connection, funder.publicKey)) < fundingThreshold) {
+    if (Date.now() >= deadline) throw new Error(`Faucet funding timed out for ${funder.publicKey.toBase58()}.`);
+    await sleep(4000);
+  }
+  if (signature) step('requestAirdrop 1 test SOL to FUNDER', signature);
 }
 
-const solTargets: [string, number][] = [['POOL', 0.1], ['ALICE', 0.02], ['BOB', 0.02], ['CAROL', 0.02]];
+const solTargets: [string, number][] = [['POOL', 0.025], ['ALICE', 0.005], ['BOB', 0.005], ['CAROL', 0.005]];
 const solTx = new Transaction();
 for (const [role, want] of solTargets) {
   const have = await solBalance(connection, keys[role].publicKey);
@@ -107,12 +108,11 @@ if (!mintAddress) {
   mintAddress = mint.toBase58();
   remember('TOKEN_MINT', mintAddress);
   remember('TOKEN_SYMBOL', 'tUSDC');
-  const funderAccount = await getOrCreateAssociatedTokenAccount(connection, funder, mint, funder.publicKey);
-  const sig = await mintTo(connection, funder, mint, funderAccount.address, funder, 20n * U);
-  step(`created test mint ${mintAddress} and minted 20 tUSDC to FUNDER`, sig);
 }
 const mint = new PublicKey(mintAddress);
 record.wallets.token_mint = mintAddress;
+const mintInfo = await getMint(connection, mint, 'confirmed');
+if (mintInfo.decimals !== DECIMALS) throw new Error('The funding script requires a six-decimal SPL token.');
 
 const missing: [string, bigint][] = [];
 for (const [role, want] of Object.entries(TARGETS)) {
@@ -120,7 +120,13 @@ for (const [role, want] of Object.entries(TARGETS)) {
   if (have < want) missing.push([role, want - have]);
 }
 const total = missing.reduce((s, [, n]) => s + n, 0n);
-const funderHas = await tokenBalance(connection, mint, funder.publicKey);
+let funderHas = await tokenBalance(connection, mint, funder.publicKey);
+if (funderHas < total && testMint && mintAddress !== DEVNET_USDC_MINT && mintInfo.mintAuthority?.equals(funder.publicKey)) {
+  const account = await getOrCreateAssociatedTokenAccount(connection, funder, mint, funder.publicKey);
+  const signature = await mintTo(connection, funder, mint, account.address, funder, total - funderHas);
+  step(`Minted ${total - funderHas} base units of the custom SPL test token to FUNDER`, signature);
+  funderHas = await tokenBalance(connection, mint, funder.publicKey);
+}
 console.log(`\nFUNDER holds ${Number(funderHas) / 1e6} of mint ${mintAddress}; bettors need ${Number(total) / 1e6} more.`);
 if (funderHas < total) {
   console.log(`\nNext: request devnet USDC for FUNDER ${funder.publicKey.toBase58()}\n  at https://faucet.circle.com (network: Solana Devnet), then run this script again.\n  Or run with --test-mint to use a test SPL token instead.`);
@@ -143,6 +149,7 @@ console.log('\nBalances now:');
 for (const role of ['POOL', 'ALICE', 'BOB', 'CAROL', 'FUNDER']) {
   console.log(`  ${role.padEnd(7)} ${(await solBalance(connection, keys[role].publicKey)).toFixed(4)} SOL · ${Number(await tokenBalance(connection, mint, keys[role].publicKey)) / 1e6} token`);
 }
-mkdirSync('docs', { recursive: true });
-writeFileSync('docs/devnet-funding.json', JSON.stringify({ ...record, generatedAt: new Date().toISOString() }, null, 2) + '\n');
-console.log('\nWrote docs/devnet-funding.json. Next: npm run devnet:cycle');
+const proofDir = process.env.DEVNET_PROOF_DIR || 'docs';
+mkdirSync(proofDir, { recursive: true });
+writeFileSync(join(proofDir, 'devnet-funding.json'), JSON.stringify({ ...record, generatedAt: new Date().toISOString() }, null, 2) + '\n');
+console.log('\nFunding complete. Next: npm run devnet:cycle');

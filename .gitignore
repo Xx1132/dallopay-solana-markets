@@ -13,8 +13,7 @@ dist/
 secrets/
 
 # Local state written at runtime
-data/*.json
-data/*.tmp
+data/*
 !data/.gitkeep
 
 # OS noise and logs

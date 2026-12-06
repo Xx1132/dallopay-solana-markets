@@ -54,10 +54,24 @@ for (const [name, overrides, code] of [
 test('accepts the multisigAuthority shape RPC returns when a reference rides on the transfer', () => {
   const { expect, signature, tx } = setup();
   const ix = tx.transaction.message.instructions[0] as { parsed: { info: Record<string, unknown> } };
-  ix.parsed.info.multisigAuthority = ix.parsed.info.authority;
-  ix.parsed.info.signers = [ix.parsed.info.authority];
-  delete ix.parsed.info.authority;
+  assert.equal(ix.parsed.info.multisigAuthority, expect.wallet);
+  assert.deepEqual(ix.parsed.info.signers, [expect.reference]);
   assert.equal(analyzeBetTransaction(expect, tx, signature).ok, true);
+});
+
+test('reference, signed authority, and pool balance credit must belong to the paid transfer', () => {
+  const { expect, signature, tx } = setup();
+  const verdict = () => analyzeBetTransaction(expect, tx, signature);
+  const info = (tx.transaction.message.instructions[0].parsed as { info: { signers: string[] } }).info;
+  info.signers = [];
+  assert.equal(verdict().ok, false);
+  info.signers = [expect.reference];
+  const owner = tx.transaction.message.accountKeys.find((k) => k.pubkey === expect.wallet)!;
+  owner.signer = false;
+  assert.equal(verdict().ok, false);
+  owner.signer = true;
+  tx.meta!.postTokenBalances!.find((b) => b.owner === expect.poolWallet)!.uiTokenAmount!.amount = '0';
+  assert.equal(verdict().ok, false);
 });
 
 test('a settlement transaction verifies only with the exact memo and exactly the planned transfers', () => {

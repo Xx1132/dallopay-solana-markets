@@ -55,10 +55,13 @@ export interface ChainReader {
 }
 
 export interface BuiltBatch {
-  signature: string;
-  /** Signed transaction bytes, base64. */
+  /** Null until the organizer signs an external-wallet request. */
+  signature: string | null;
+  /** Serialized legacy transaction, base64. */
   wire: string;
   lastValidBlockHeight: number;
+  /** RPC bank slot that supplied the draft blockhash, for later historical reconciliation. */
+  blockhashSlot?: number;
 }
 
 export type BatchState = 'confirmed' | 'failed' | 'pending' | 'expired';
@@ -66,6 +69,8 @@ export type BatchState = 'confirmed' | 'failed' | 'pending' | 'expired';
 export interface SettlementSender {
   /** Sign a batch of transfers from the pool plus the receipt memo. Does not send. */
   build(transfers: PlannedTransfer[], memo: string, token: TokenInfo): Promise<BuiltBatch>;
+  /** Verify an external signature and ensure the entire prepared message was preserved. */
+  acceptSignature?(unsignedWire: string, signedWire: string): string;
   /** Submit signed bytes. Sending the same bytes twice cannot pay twice: the signature is the same. */
   send(wire: string): Promise<void>;
   status(signature: string, lastValidBlockHeight: number): Promise<BatchState>;
@@ -75,6 +80,13 @@ export const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 export const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 export const MEMO_PROGRAM = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr';
 export const MEMO_V1_PROGRAM = 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo';
+export const DEVNET_GENESIS_HASH = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG';
+
+export async function assertDevnet(connection: { getGenesisHash(): Promise<string> }): Promise<void> {
+  if (await connection.getGenesisHash() !== DEVNET_GENESIS_HASH) {
+    throw new Error('RPC genesis hash does not match Solana devnet.');
+  }
+}
 
 export function explorerTx(signature: string, cluster: string): string | null {
   return cluster === 'devnet' ? `https://explorer.solana.com/tx/${signature}?cluster=devnet` : null;
@@ -98,9 +110,10 @@ export class RpcReader implements ChainReader {
           body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
           signal: AbortSignal.timeout(15_000),
         });
-        if (res.status === 429 || res.status >= 500) throw new Error(`RPC HTTP ${res.status}`);
+        if (!res.ok) throw new Error(`RPC HTTP ${res.status}`);
         const body = (await res.json()) as { result?: T; error?: { code: number; message: string } };
         if (body.error) throw new Error(`${method}: ${body.error.message}`);
+        if (!Object.hasOwn(body, 'result')) throw new Error(`${method}: RPC returned no result`);
         return body.result as T;
       } catch (error) {
         lastError = error;
@@ -111,14 +124,20 @@ export class RpcReader implements ChainReader {
   }
 
   async getSignaturesForAddress(address: string, limit = 50): Promise<SignatureInfo[]> {
+    await assertDevnet(this);
     const rows = await this.call<SignatureInfo[]>('getSignaturesForAddress', [address, { limit, commitment: 'confirmed' }]);
     return rows.map((r) => ({ signature: r.signature, slot: r.slot ?? null, blockTime: r.blockTime ?? null, err: r.err ?? null }));
   }
 
   async getParsedTransaction(signature: string): Promise<ParsedTransaction | null> {
+    await assertDevnet(this);
     return this.call<ParsedTransaction | null>('getTransaction', [
       signature,
       { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 },
     ]);
+  }
+
+  getGenesisHash(): Promise<string> {
+    return this.call<string>('getGenesisHash', []);
   }
 }

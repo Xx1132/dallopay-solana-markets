@@ -23,7 +23,7 @@ import { buildPlan, hashPlan, memoFor, summarize, verifyReceipt } from './receip
 import { encodeTransferRequest } from './solana-pay.js';
 import type { Store } from './store.js';
 import type { Bet, Market, ReceiptVerification, RejectCode, RejectedAttempt, Side } from './types.js';
-import { analyzeBetTransaction } from './verify.js';
+import { analyzeBetTransaction, analyzeSettlementTransaction } from './verify.js';
 
 export class RailError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -61,6 +61,7 @@ export class MarketService {
   constructor(deps: ServiceDeps) {
     this.config = deps.config;
     this.store = deps.store;
+    this.store.bind(deps.config.cluster, deps.config.poolWallet);
     this.reader = deps.reader;
     this.sender = deps.sender;
     this.now = deps.now ?? (() => new Date());
@@ -85,7 +86,7 @@ export class MarketService {
   }
 
   getMarket(id: string): Market {
-    const market = this.store.data.markets[id];
+    const market = Object.hasOwn(this.store.data.markets, id) ? this.store.data.markets[id] : null;
     if (!market) throw new RailError(404, 'market_not_found', `No market ${id}.`);
     return market;
   }
@@ -93,7 +94,7 @@ export class MarketService {
   betsFor(marketId: string): Bet[] {
     return Object.values(this.store.data.bets)
       .filter((b) => b.marketId === marketId)
-      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
+      .sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
   }
 
   createMarket(input: { question?: unknown; closesAt?: unknown; closesInMinutes?: unknown }): Market {
@@ -111,7 +112,7 @@ export class MarketService {
     if (Number.isNaN(closesAt.getTime()) || closesAt.getTime() < now.getTime() + 60_000 || closesAt.getTime() > now.getTime() + 90 * 86_400_000) {
       throw new RailError(400, 'invalid_close_time', 'The market must close between 1 minute and 90 days from now.');
     }
-    const id = `MK-${stamp(now)}-${randomBytes(2).toString('hex').toUpperCase()}`;
+    const id = nextId('MK', now, this.store.data.markets);
     const market: Market = {
       id,
       question,
@@ -175,7 +176,7 @@ export class MarketService {
         ttl = asked;
       }
       const expiresAt = new Date(Math.min(now.getTime() + ttl * 1000, new Date(market.closesAt).getTime()));
-      const id = `BT-${stamp(now)}-${randomBytes(3).toString('hex').toUpperCase()}`;
+      const id = nextId('BT', now, this.store.data.bets);
       const bet: Bet = {
         id,
         marketId,
@@ -257,18 +258,28 @@ export class MarketService {
         last = this.reject(bet, candidate.signature, verdict.code, verdict.detail);
         continue;
       }
-      const paidAt = verdict.payment.blockTime !== null ? new Date(verdict.payment.blockTime * 1000) : now;
-      if (paidAt > new Date(bet.expiresAt)) {
+      if (verdict.payment.blockTime === null) {
+        last = this.reject(bet, candidate.signature, 'transaction_time_unavailable', 'The chain has not supplied a payment time. Retry verification.');
+        continue;
+      }
+      const paidAt = new Date(verdict.payment.blockTime * 1000);
+      if (paidAt >= new Date(bet.expiresAt)) {
         last = this.reject(bet, candidate.signature, 'quote_expired', `Paid at ${paidAt.toISOString()}, after the quote expired at ${bet.expiresAt}.`);
         continue;
       }
-      if (paidAt > new Date(market.closesAt)) {
+      if (paidAt >= new Date(market.closesAt)) {
         last = this.reject(bet, candidate.signature, 'market_closed', `Paid at ${paidAt.toISOString()}, after betting closed at ${market.closesAt}.`);
         continue;
       }
       if (market.resolution) {
         // The payouts were fixed at resolution; a payment seen only afterwards is not part of them.
         last = this.reject(bet, candidate.signature, 'market_closed', 'The market was resolved before this payment was verified, so it is not in the settlement.');
+        continue;
+      }
+      // RPC reads yield. Another market may have claimed this signature in the meantime.
+      const claimant = this.store.data.signatures[candidate.signature];
+      if (claimant && claimant !== bet.id) {
+        last = this.reject(bet, candidate.signature, 'duplicate_signature', `This transaction already paid for bet ${claimant}.`);
         continue;
       }
       bet.status = 'CONFIRMED';
@@ -280,7 +291,7 @@ export class MarketService {
       return { state: 'confirmed', code: null, detail: null, bet };
     }
 
-    if (bet.status === 'QUOTED' && now > new Date(bet.expiresAt)) {
+    if (bet.status === 'QUOTED' && now >= new Date(bet.expiresAt)) {
       bet.status = 'EXPIRED';
       bet.endedBy = 'quote_expired';
     }
@@ -314,7 +325,12 @@ export class MarketService {
       }
       // Catch payments that landed before resolution but were not checked yet.
       for (const bet of this.betsFor(marketId)) {
-        if (bet.status !== 'CONFIRMED') await this.verifyBetUnlocked(marketId, bet.id);
+        if (bet.status !== 'CONFIRMED') {
+          const check = await this.verifyBetUnlocked(marketId, bet.id);
+          if (check.code === 'transaction_time_unavailable' || check.code === 'transaction_not_found') {
+            throw new RailError(503, 'payment_proof_pending', 'A referenced payment is awaiting complete chain data. Retry resolution.');
+          }
+        }
       }
       const resolvedAt = this.now().toISOString();
       const confirmed = this.betsFor(marketId).filter((b) => b.status === 'CONFIRMED');
@@ -340,7 +356,7 @@ export class MarketService {
 
   // ---- settlement ----------------------------------------------------------
 
-  async settleMarket(marketId: string): Promise<Market> {
+  async settleMarket(marketId: string, walletSignature?: { batchIndex: number; signedTransaction: string }): Promise<Market> {
     return this.store.withLock(marketId, async () => {
       const market = this.getMarket(marketId);
       if (market.status === 'SETTLED') return market;
@@ -374,12 +390,18 @@ export class MarketService {
       }
 
       const record = market.settlement;
+      if (walletSignature && (!Number.isInteger(walletSignature.batchIndex) ||
+          !record.batches.some((b) => b.index === walletSignature.batchIndex) ||
+          typeof walletSignature.signedTransaction !== 'string' || !walletSignature.signedTransaction.length)) {
+        throw new RailError(400, 'invalid_signed_batch', 'Supply a valid batchIndex and a signed transaction.');
+      }
       for (const batch of record.batches) {
         if (batch.status === 'CONFIRMED') continue;
         const planned = record.plan.batches.find((b) => b.index === batch.index)!;
-        const confirmed = await this.driveBatch(batch, planned.transfers, market);
+        const confirmed = await this.driveBatch(batch, planned.transfers, market, walletSignature);
         if (!confirmed) {
           this.store.save();
+          if (batch.status === 'AWAITING_SIGNATURE') return market;
           throw new RailError(202, 'settlement_in_progress', `Batch ${batch.index} is not confirmed yet. Call settle again to continue; it will not pay twice.`);
         }
       }
@@ -395,50 +417,77 @@ export class MarketService {
     batch: NonNullable<Market['settlement']>['batches'][number],
     transfers: NonNullable<Market['settlement']>['plan']['batches'][number]['transfers'],
     market: Market,
+    walletSignature?: { batchIndex: number; signedTransaction: string },
   ): Promise<boolean> {
     const sender = this.sender!;
     if (batch.status === 'SENT' && batch.signature && batch.lastValidBlockHeight !== null) {
       const state = await sender.status(batch.signature, batch.lastValidBlockHeight);
-      if (state === 'confirmed') return this.markConfirmed(batch);
+      if (state === 'confirmed') return this.markConfirmed(batch, market);
       if (state === 'pending') {
         await sender.send(batch.wire!).catch(() => undefined);
-        return this.waitFor(batch);
+        return this.waitFor(batch, market);
       }
       // 'failed' changed nothing on chain (transactions are atomic); 'expired' can no longer land. Rebuild.
       batch.status = 'PENDING';
       batch.signature = null;
       batch.wire = null;
     }
-    const built = await sender.build(transfers, batch.memo, market.token);
-    batch.signature = built.signature;
-    batch.wire = built.wire;
-    batch.lastValidBlockHeight = built.lastValidBlockHeight;
+    if (batch.status === 'AWAITING_SIGNATURE') {
+      if (!walletSignature || walletSignature.batchIndex !== batch.index) return false;
+      if (!sender.acceptSignature) throw new RailError(409, 'signer_mode_changed', 'Use the organizer wallet signing mode that prepared this batch.');
+      try {
+        batch.signature = sender.acceptSignature(batch.wire!, walletSignature.signedTransaction);
+      } catch {
+        throw new RailError(400, 'invalid_wallet_signature', 'The signed transaction must match this batch and include the organizer signature.');
+      }
+      batch.wire = walletSignature.signedTransaction;
+    } else {
+      const built = await sender.build(transfers, batch.memo, market.token);
+      batch.signature = built.signature;
+      batch.wire = built.wire;
+      batch.lastValidBlockHeight = built.lastValidBlockHeight;
+      batch.blockhashSlot = built.blockhashSlot;
+      if (built.signature === null) {
+        batch.status = 'AWAITING_SIGNATURE';
+        this.store.save();
+        return false;
+      }
+    }
     batch.status = 'SENT';
     batch.sendAttempts += 1;
     this.store.save(); // persisted before sending: a crash after this line retries the same bytes
     try {
-      await sender.send(built.wire);
+      await sender.send(batch.wire!);
     } catch {
       return false;
     }
-    return this.waitFor(batch);
+    return this.waitFor(batch, market);
   }
 
-  private async waitFor(batch: NonNullable<Market['settlement']>['batches'][number]): Promise<boolean> {
+  private async waitFor(batch: NonNullable<Market['settlement']>['batches'][number], market: Market): Promise<boolean> {
     const deadline = Date.now() + this.confirmTimeoutMs;
     for (;;) {
       const state = await this.sender!.status(batch.signature!, batch.lastValidBlockHeight!);
-      if (state === 'confirmed') return this.markConfirmed(batch);
+      if (state === 'confirmed') return this.markConfirmed(batch, market);
       if (state !== 'pending' || Date.now() >= deadline) return false;
       await new Promise((r) => setTimeout(r, this.pollMs));
     }
   }
 
-  private async markConfirmed(batch: NonNullable<Market['settlement']>['batches'][number]): Promise<boolean> {
+  private async markConfirmed(batch: NonNullable<Market['settlement']>['batches'][number], market: Market): Promise<boolean> {
     const tx = await this.reader.getParsedTransaction(batch.signature!).catch(() => null);
+    if (!tx) return false;
+    const plan = market.settlement!.plan;
+    const checks = analyzeSettlementTransaction(tx, {
+      memo: batch.memo, poolWallet: market.poolWallet, mint: market.token.mint,
+      transfers: plan.batches[batch.index - 1].transfers,
+    });
+    if (tx.transaction.signatures[0] !== batch.signature || checks.some((c) => !c.ok)) {
+      throw new RailError(503, 'settlement_proof_mismatch', 'The finalized transaction did not match the stored batch. Inspect its signature before retrying.');
+    }
     batch.status = 'CONFIRMED';
-    batch.slot = tx?.slot ?? null;
-    batch.blockTime = tx?.blockTime ?? null;
+    batch.slot = tx.slot;
+    batch.blockTime = tx.blockTime;
     batch.wire = null;
     this.store.save();
     return true;
@@ -474,4 +523,12 @@ export class MarketService {
 
 function stamp(date: Date): string {
   return date.toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+function nextId(prefix: string, date: Date, existing: Record<string, unknown>): string {
+  let id: string;
+  do {
+    id = `${prefix}-${stamp(date)}-${randomBytes(8).toString('hex').toUpperCase()}`;
+  } while (Object.hasOwn(existing, id));
+  return id;
 }

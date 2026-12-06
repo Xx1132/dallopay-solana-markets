@@ -49,6 +49,7 @@ export const MAX_FEE_BPS = 1000;
 export class PayoutError extends Error {}
 
 export function computeSettlement(stakes: Stake[], outcome: Side, feeBps: number): SettlementMath {
+  if (outcome !== 'YES' && outcome !== 'NO') throw new PayoutError('Outcome must be YES or NO.');
   if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > MAX_FEE_BPS) {
     throw new PayoutError(`feeBps must be an integer from 0 to ${MAX_FEE_BPS}, got ${feeBps}.`);
   }
