@@ -1,0 +1,38 @@
+{
+  "name": "dallopay-solana-markets",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DalloPay Prediction Settlement Rail: Solana Pay bets, pro-rata USDC split payouts and Memo-anchored settlement receipts for prediction and perp markets (devnet). Built for the Solana Perps & Prediction Markets hackathon.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "dev": "tsx watch src/server.ts",
+    "mcp": "tsx src/mcp.ts",
+    "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "wallet:new": "tsx scripts/new-wallet.ts",
+    "faucet:pow": "tsx scripts/faucet-pow.ts",
+    "devnet:fund": "tsx scripts/devnet-fund.ts",
+    "devnet:cycle": "tsx scripts/devnet-cycle.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@solana/spl-token": "^0.4.15",
+    "@solana/web3.js": "^1.99.0",
+    "bs58": "^6.0.0",
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "tsx": "^4.23.15",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "@types/qrcode": "^1.5.6",
+    "typescript": "^5.9.3"
+  }
+}

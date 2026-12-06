@@ -1,2 +1,3 @@
-# dallopay-solana-markets
-DalloPay Prediction Settlement Rail for Solana Devnet prediction markets.
+# DalloPay Prediction Settlement Rail
+
+Hackathon work in progress. Solana Devnet test funds only.

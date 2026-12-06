@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+*.key
+*.keypair.json
+*.pem
+secrets/
+
+# Local state written at runtime
+data/*.json
+data/*.tmp
+!data/.gitkeep
+
+# OS noise and logs
+.DS_Store
+Thumbs.db
+*.log
