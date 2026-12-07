@@ -1,6 +1,10 @@
 import { addBet, auditSimulation, commitPlan, executePlan, newMarket } from './judge-simulation.js';
 import { formatDisplay } from './amount.js';
-import { runLiveAudit } from './judge/devnet-audit.js';
+import { publicReader, runLiveAudit } from './judge/devnet-audit.js';
+import { PRESETS, DEMO_KRW_PER_USDC, RECORDED_DEVNET_PAYMENTS, checkReferenceOnChain,
+  checkoutMemo, createOrder, explorerAddress, explorerTx, formatFiat, newLedger, replay, settle, sha256Hex, simulatePayment,
+  verifyPayment } from './merchant-checkout.js';
+import { canonicalJson } from './canonical-json.js';
 
 const el = id => document.getElementById(id);
 const show = (id, visible) => { el(id).hidden = !visible; };
@@ -207,3 +211,163 @@ function changeMode() {
 window.addEventListener('hashchange', changeMode);
 changeMode();
 refreshSimulation();
+
+// --- Busan merchant one-click checkout ------------------------------------------------------------
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const pause = ms => new Promise(resolve => setTimeout(resolve, reduceMotion ? 0 : ms));
+const shortKey = value => value.length > 18 ? value.slice(0, 8) + '…' + value.slice(-6) : value;
+let checkoutBusy = false, currentOrder;
+function link(label, href) {
+  const a = node('a', label);
+  a.href = href; a.target = '_blank'; a.rel = 'noopener';
+  return a;
+}
+function setCheckoutBusy(busy) {
+  checkoutBusy = busy;
+  for (const button of document.querySelectorAll('#checkout button')) button.disabled = busy;
+}
+function resetCheckout(mode) {
+  show('checkout-result', true);
+  show('receipt-card', false);
+  show('checkout-details', mode === 'preset');
+  el('checkout-steps').replaceChildren();
+  el('verify-log').replaceChildren();
+  text('log-summary', '');
+  feedback('checkout-feedback', '');
+}
+function step(title, detail, state = 'done') {
+  const item = node('li', '', 'step');
+  item.dataset.state = state;
+  item.append(node('strong', title), node('span', detail));
+  el('checkout-steps').append(item);
+  return item;
+}
+function logVerdict(title, verdict, extra) {
+  const row = node('li', '', 'log-row');
+  row.dataset.state = verdict.ok ? 'ok' : 'rejected';
+  const badge = node('span', verdict.ok ? '승인' : '거절 · ' + verdict.code, 'code');
+  const body = node('div', '');
+  body.append(node('strong', title), node('small', verdict.ok
+    ? verdict.checks.length + '개 검증 통과 · ' + verdict.checks.map(c => c.label).join(' · ')
+    : verdict.detail));
+  if (extra) body.append(extra);
+  row.append(badge, body);
+  el('verify-log').append(row);
+  const rows = [...el('verify-log').children];
+  text('log-summary', '승인 ' + rows.filter(r => r.dataset.state === 'ok').length + ' · 거절 ' + rows.filter(r => r.dataset.state === 'rejected').length);
+}
+function renderReceipt(receipt, receiptHash, note) {
+  const props = el('receipt-props');
+  props.replaceChildren();
+  const rows = [
+    ['영수증 번호', receipt.receiptNo], ['주문번호', receipt.orderNo], ['가맹점', receipt.merchant], ['품목', receipt.item],
+    ['결제 금액', receipt.fiat + (receipt.krwPerUsdc ? ' (1 USDC = ' + receipt.krwPerUsdc.toLocaleString('ko-KR') + '원)' : ' (USD 1:1)')],
+    ['정산 금액', receipt.amountDisplay + ' USDC · ' + receipt.amountUnits + ' base units'],
+    ['USDC 민트', link(shortKey(receipt.mint) + ' ↗', explorerAddress(receipt.mint))],
+    ['가맹점 지갑', link(shortKey(receipt.merchantWallet) + ' ↗', explorerAddress(receipt.merchantWallet))],
+    ['reference', shortKey(receipt.reference)], ['서명', shortKey(receipt.signature) + ' (시뮬레이션)'],
+    ['온체인 Memo', receipt.memo], ['영수증 SHA-256', receiptHash],
+  ];
+  for (const [label, value] of rows) {
+    const row = node('div', '');
+    const dd = node('dd', typeof value === 'string' ? value : '');
+    if (typeof value !== 'string') dd.append(value);
+    row.append(node('dt', label), dd);
+    props.append(row);
+  }
+  text('receipt-note', note);
+  show('receipt-card', true);
+}
+
+async function runPreset(id) {
+  const preset = PRESETS[id];
+  resetCheckout('preset');
+  const ledger = newLedger();
+  const order = currentOrder = await createOrder(preset);
+  const fx = preset.currency === 'KRW'
+    ? formatFiat('KRW', preset.fiatMinor) + ' ÷ ' + DEMO_KRW_PER_USDC.toLocaleString('ko-KR') + '원/USDC (고정 데모 환율)'
+    : formatFiat('USD', preset.fiatMinor) + ' → USDC 1:1';
+  step('1. 견적', fx + ' = ' + display(order.amountUnits) + ' USDC · ' + order.amountUnits + ' base units');
+  await pause(320);
+  step('2. Solana Pay 요청 생성', 'reference ' + shortKey(order.reference) + ' · Memo ' + order.memo.slice(0, 40) + '…');
+  text('pay-url', order.payUrl);
+  await pause(320);
+  const honest = simulatePayment(order, { slot: 1 });
+  step('3. 지갑 결제 (시뮬레이션)', 'Memo + USDC transferChecked · 서명 ' + shortKey(honest.transaction.signatures[0]));
+  await pause(320);
+  const verdict = await verifyPayment(order, honest, ledger);
+  step('4. 온체인 규칙 검증', verdict.ok ? verdict.checks.length + '개 항목 통과: ' + verdict.checks.map(c => c.label).join(' · ') : verdict.detail, verdict.ok ? 'done' : 'failed');
+  logVerdict('정상 결제 · ' + display(order.amountUnits) + ' USDC', verdict);
+  if (!verdict.ok) throw new Error('정상 결제가 거절되었습니다: ' + verdict.detail);
+  await pause(320);
+  const { receipt, receiptHash } = await settle(order, verdict, ledger, 'simulated');
+  step('5. 결제 완료 · 영수증 발급', receipt.receiptNo + ' · SHA-256 ' + receiptHash.slice(0, 16) + '…');
+  renderReceipt(receipt, receiptHash, '시뮬레이션 서명은 체인에 없으므로 거래 Explorer 링크를 만들지 않습니다. 민트와 가맹점 지갑은 실제 Devnet 주소입니다.');
+
+  const forgedHash = await sha256Hex(canonicalJson({ ...order.invoice, fiatMinor: Math.round(preset.fiatMinor / 2) }));
+  const attacks = [
+    ['같은 서명 재제출 (리플레이)', replay(honest)],
+    ['결제 완료 후 두 번째 송금 (중복 결제)', simulatePayment(order, { slot: 2 })],
+    ['1 base unit 부족 송금', simulatePayment(order, { slot: 3, amountUnits: String(BigInt(order.amountUnits) - 1n) })],
+    ['인보이스 금액을 절반으로 바꾼 Memo 해시', simulatePayment(order, { slot: 4, memo: checkoutMemo(order.orderNo, forgedHash) })],
+  ];
+  for (const [title, tx] of attacks) {
+    await pause(220);
+    const result = await verifyPayment(order, tx, ledger);
+    logVerdict(title, result);
+    if (result.ok) throw new Error('공격 시나리오가 승인되었습니다: ' + title);
+  }
+  text('checkout-json', JSON.stringify({ invoice: order.invoice, invoiceHash: order.invoiceHash, memo: order.memo, receipt, receiptHash }, null, 2));
+  feedback('checkout-feedback', receipt.receiptNo + ' 발급 완료. 정상 결제 1건만 승인되고 중복·금액 불일치·Memo 변조 4건은 자동 거절되었습니다.');
+}
+
+async function runDevnetRecheck() {
+  resetCheckout('devnet');
+  const rpc = publicReader(fetch);
+  const genesis = step('Devnet RPC 연결', '공식 Devnet RPC(실패 시 Tatum)에 연결하고 genesis hash를 확인합니다…', 'pending');
+  let ok = 0;
+  for (const recorded of RECORDED_DEVNET_PAYMENTS) {
+    const result = await checkReferenceOnChain(recorded.order, rpc);
+    genesis.dataset.state = 'done';
+    genesis.lastChild.textContent = 'genesis hash 확인 · getSignaturesForAddress(reference) → getTransaction(finalized)';
+    const attempt = result.attempts.find(a => a.signature === recorded.signature);
+    if (!attempt) throw new Error(recorded.order.orderNo + '의 reference에서 기록된 서명을 찾지 못했습니다.');
+    const explorer = node('small', '');
+    explorer.append('slot ' + (attempt.slot ?? '—') + ' · ', link('Solana Explorer에서 보기 ↗', explorerTx(attempt.signature)));
+    logVerdict('실제 Devnet · ' + recorded.order.orderNo + ' · ' + recorded.label, attempt, explorer);
+    step(recorded.order.orderNo, (attempt.ok ? '승인' : '거절 ' + attempt.code) + ' · 기대 결과 ' + (recorded.expect === 'paid' ? '승인' : '거절'),
+      (attempt.ok === (recorded.expect === 'paid')) ? 'done' : 'failed');
+    if (attempt.ok === (recorded.expect === 'paid')) ok++;
+  }
+  const all = ok === RECORDED_DEVNET_PAYMENTS.length;
+  feedback('checkout-feedback', all ? '실제 Devnet 거래 2건을 다시 읽었습니다. 0.10 USDC 결제는 승인, 0.05 USDC 부족 결제는 amount_mismatch로 거절되었습니다.'
+    : '기록과 다른 결과가 나왔습니다. 로그를 확인하세요.', !all);
+}
+
+async function runLookup() {
+  if (!currentOrder) return;
+  const result = await checkReferenceOnChain(currentOrder, publicReader(fetch));
+  if (result.state === 'pending') {
+    feedback('checkout-feedback', 'Devnet에서 reference ' + shortKey(currentOrder.reference) + '를 포함한 거래가 아직 없습니다. 지갑 결제 후 다시 조회하세요.');
+    return;
+  }
+  for (const attempt of result.attempts) {
+    const explorer = node('small', '');
+    explorer.append(link('Solana Explorer에서 보기 ↗', explorerTx(attempt.signature)));
+    logVerdict('실제 Devnet 지갑 결제 · ' + currentOrder.orderNo, attempt, explorer);
+  }
+  feedback('checkout-feedback', result.state === 'paid' ? 'Devnet에서 이 주문의 결제를 확인했습니다.' : 'Devnet 거래가 있지만 검증 규칙을 통과하지 못했습니다.', result.state !== 'paid');
+}
+
+async function guarded(action) {
+  if (checkoutBusy) return;
+  setCheckoutBusy(true);
+  try { await action(); }
+  catch (error) { feedback('checkout-feedback', (error?.message ?? String(error)) + ' 다시 시도하세요.', true); }
+  finally { setCheckoutBusy(false); }
+}
+for (const button of document.querySelectorAll('#checkout [data-preset]')) {
+  button.addEventListener('click', () => guarded(() => runPreset(button.dataset.preset)));
+}
+el('devnet-recheck').addEventListener('click', () => guarded(runDevnetRecheck));
+el('lookup-reference').addEventListener('click', () => guarded(runLookup));

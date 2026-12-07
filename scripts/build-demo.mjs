@@ -11,7 +11,7 @@ await mkdir(out, { recursive: true });
 for (const asset of ['index.html', 'styles.css', 'dashboard.js', 'judge/devnet-audit.js']) {
   await cp(join(root, 'public', asset), join(out, asset));
 }
-for (const name of ['amount', 'canonical-json', 'payout', 'judge-simulation']) {
+for (const name of ['amount', 'canonical-json', 'payout', 'judge-simulation', 'merchant-checkout']) {
   const source = await readFile(join(root, 'src', name + '.ts'), 'utf8');
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },

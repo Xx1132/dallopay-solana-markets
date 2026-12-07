@@ -111,7 +111,7 @@ function verifyTransaction(tx, expected, token) {
 // Reuse a provider's genesis check only within a single button click. The
 // primary route is the official Devnet RPC from the judge's own network. Fixed
 // methods, signatures and options still come solely from the pinned proof.
-function publicReader(fetchImpl) {
+export function publicReader(fetchImpl) {
   const secondary = 'https://solana-devnet.gateway.tatum.io';
   const direct = 'https://api.devnet.solana.com';
   let preferred = direct;

@@ -1,5 +1,47 @@
 # DalloPay Prediction Settlement Rail
 
+## 한국어 요약 · 부산 BIFC 데모데이 1분 실행 가이드
+
+**부산 블록체인 해커톤 2026 · Solana Venture Track.** 달로페이는 부산 로컬 가맹점과 B2B 거래처가 원화·달러 가격 그대로 **Solana Devnet USDC**로 결제받고, 결제를 **온체인에서 직접 검증한 뒤에만** 영수증을 발급하는 정산 레일입니다. 결제마다 Solana Pay `reference`가 붙고, Memo에는 인보이스의 SHA-256 해시가 기록됩니다. 중복 결제, 금액 불일치, Memo 변조는 자동으로 거절됩니다.
+
+**1분 데모 (설치·지갑·토큰 불필요)**
+
+1. **[라이브 데모](https://dallopay-solana-markets.dallopay.chatgpt.site/)**를 엽니다. 맨 위에 **부산 가맹점 원클릭 결제 데모**가 있습니다.
+2. **[부산 해운대 카페 4,500원 정산]**을 누릅니다. 약 2초 안에 다음 5단계가 끝납니다.
+   견적(4,500원 → 3.214286 USDC) → Solana Pay 요청(reference·Memo) → 지갑 결제(시뮬레이션) → 8개 항목 검증 → 영수증 발급(SHA-256)
+3. 오른쪽 **자동 검증 로그**에서 같은 주문에 대한 공격 4건이 자동으로 거절되는 것을 확인합니다.
+   `duplicate_signature`(같은 서명 재제출) · `already_paid`(두 번째 송금) · `amount_mismatch`(1 base unit 부족) · `memo_hash_mismatch`(인보이스 금액을 바꾼 Memo)
+4. **[B2B 프리랜서 인보이스 $120 정산]**도 같은 흐름으로 확인합니다(USD → USDC 1:1, 120,000,000 base units).
+5. **[실제 Devnet 결제 2건 재검증]**을 누릅니다. 브라우저가 Solana Devnet RPC에서 genesis hash를 확인한 뒤 `getSignaturesForAddress(reference)` → `getTransaction(finalized)`로 실제 거래를 다시 읽습니다. 0.10 USDC 정상 결제는 **승인**되고, 0.05 USDC 부족 결제는 **`amount_mismatch` 거절**됩니다. 두 거래 모두 Solana Explorer 링크가 함께 표시됩니다.
+
+| 검증 항목 (`src/merchant-checkout.ts`) | 거절 코드 |
+| --- | --- |
+| 이미 정산에 쓰인 서명인가 | `duplicate_signature` |
+| 트랜잭션이 성공했는가 (`meta.err = null`) | `transaction_failed` |
+| Solana Pay `reference`가 읽기 전용 계정으로 들어 있는가 | `reference_mismatch` |
+| SPL Token 또는 **Token-2022** 전송의 수취 토큰 계정 소유자가 가맹점인가 | `no_transfer_found`, `recipient_mismatch` |
+| USDC 민트(`4zMMC9…DncDU`)인가 | `mint_mismatch` |
+| base unit 단위까지 금액이 정확한가 | `amount_mismatch` |
+| Memo `DPAY1 <주문번호> sha256:<인보이스 해시>`가 재계산한 해시와 일치하는가 | `memo_missing`, `memo_hash_mismatch` |
+| 이미 결제 완료된 주문인가 (두 번째 송금은 환불 대상) | `already_paid` |
+
+**정직한 표기**
+
+- 프리셋 결제는 브라우저 안의 시뮬레이션입니다. 실제 자금이 움직이지 않고 시뮬레이션 서명에는 Explorer 링크를 만들지 않습니다. 검증 함수는 실제 Devnet 재검증과 같은 함수입니다.
+- 원화 환산은 **고정 데모 환율 1 USDC = 1,400원**이며 실시간 시세가 아닙니다. 가맹점명은 가상입니다.
+- 실제 체인 증거는 DalloPay Solana Pay에서 2026-11-30에 실행한 Devnet USDC 거래 2건입니다([증거 기록](https://github.com/Xx1132/dallopay-solana-pay/blob/main/docs/DEMO_EVIDENCE.md)). 원본 RPC 응답은 `test/fixtures/`에 고정해 회귀 테스트로 검증합니다.
+- 요청 정보의 “이 reference를 Devnet에서 조회” 버튼은 실제 Devnet 지갑으로 Solana Pay 링크를 결제한 경우 같은 규칙으로 검증합니다. 데모 준비 중 실제 지갑으로 이 경로를 결제해 보지는 않았습니다.
+- 모든 자산은 Devnet 테스트 자금이며 메인넷 결제는 검증하지 않았습니다. 별도 Anchor 프로그램 없이 SPL Token/Token-2022 전송과 Memo 프로그램만 사용합니다.
+
+**로컬에서 확인**
+
+```sh
+npm ci
+npm run typecheck
+npm test                      # 원클릭 정산·실제 Devnet 거래 fixture 테스트 포함
+npm run build:demo && node deploy/build-worker.mjs   # 심사용 정적 사이트 빌드 (dist/server/index.js)
+```
+
 ## Try the live demo
 
 **[Open the settlement dashboard](https://dallopay-solana-markets.dallopay.chatgpt.site/)** · **[Audit the finalized Devnet receipt](https://dallopay-solana-markets.dallopay.chatgpt.site/#audit)**
@@ -33,6 +75,7 @@ Open <http://127.0.0.1:3000>. The default is **SIMULATED**. Select **Load sample
 | Claim | Status | Reproduce or inspect |
 | --- | --- | --- |
 | Market lifecycle, wallet signing, payout math, rejection cases, MCP and HTTP | Original 51 regression tests plus the judge dashboard, read-only audit and plan pre-commit checks | [GitHub Actions on Ubuntu](https://github.com/Xx1132/dallopay-solana-markets/actions/workflows/test.yml) · `npm ci`, `npm run typecheck` and `npm test` |
+| Busan one-click merchant checkout (KRW/USD → Devnet USDC), Memo invoice-hash check and automatic rejection of replays, second payments, amount and Memo mismatches | 8 tests, including the real accepted 0.10 USDC and rejected 0.05 USDC Devnet transactions as RPC fixtures | `test/merchant-checkout.test.ts` · live page: **실제 Devnet 결제 2건 재검증** |
 | Finalized Devnet deposits, split payout and Memo | Verified · three deposits, two winners and a fee paid in one batch | [Public receipt](docs/devnet-receipt.json) · [Live run and independent read-back](https://github.com/Xx1132/dallopay-solana-markets/actions/runs/47651181813) |
 | Circle-issued Devnet USDC execution | Not verified | This run used a custom six-decimal SPL test mint. The server also has a Circle Devnet USDC configuration. |
 | Mainnet payments | Not verified | Devnet genesis is checked before a live transaction. All demo assets are test funds. |

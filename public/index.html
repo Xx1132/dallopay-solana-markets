@@ -17,6 +17,36 @@
 <main class="wrap">
   <header class="intro"><p class="eyebrow"><i></i> SOLANA / PREDICTION MARKETS</p><h1>Prediction settlement rail<span>.</span></h1>
     <p>Split a market pool among winners and trace every base unit to its receipt.</p></header>
+  <section id="checkout" class="card checkout" lang="ko" aria-labelledby="checkout-heading">
+    <div class="panel-head"><p class="eyebrow">BUSAN MERCHANT DEMO · 원클릭 정산</p><span class="tag"><i></i> Solana Devnet USDC</span></div>
+    <h2 id="checkout-heading">부산 가맹점 원클릭 결제 데모</h2>
+    <p class="explain">버튼 하나로 <b>원화·달러 가격 → Solana Pay USDC 요청 → reference 확인 → Memo 해시 검증 → 영수증 발급</b>, 이어서 <b>중복 결제·금액 불일치 자동 거절</b>까지 확인합니다. 지갑과 토큰이 필요 없습니다.</p>
+    <div class="preset-buttons">
+      <button class="preset" type="button" data-preset="busan-cafe"><strong>부산 해운대 카페 4,500원 정산</strong><small>KRW → 3.214286 USDC</small></button>
+      <button class="preset" type="button" data-preset="b2b-invoice"><strong>B2B 프리랜서 인보이스 $120 정산</strong><small>USD → 120.00 USDC</small></button>
+      <button class="preset onchain" type="button" id="devnet-recheck"><strong>실제 Devnet 결제 2건 재검증</strong><small>RPC 직접 조회 · 승인 1 · 거절 1</small></button>
+    </div>
+    <div id="checkout-result" hidden>
+      <ol id="checkout-steps" class="steps"></ol>
+      <div class="checkout-grid">
+        <section id="receipt-card" class="receipt" hidden aria-labelledby="receipt-heading">
+          <div class="panel-head"><h3 id="receipt-heading">영수증</h3><span class="status" data-state="verified">결제 완료</span></div>
+          <dl id="receipt-props" class="props"></dl>
+          <p class="small-note" id="receipt-note"></p>
+        </section>
+        <section class="verify-log" aria-labelledby="log-heading">
+          <div class="panel-head"><h3 id="log-heading">자동 검증 로그</h3><span class="muted" id="log-summary"></span></div>
+          <ul id="verify-log" class="log"></ul>
+        </section>
+      </div>
+      <details id="checkout-details"><summary>Solana Pay 링크 · 인보이스 · 영수증 JSON</summary>
+        <h4>Solana Pay 전송 요청</h4><code id="pay-url" class="hash"></code>
+        <div class="actions"><button type="button" class="text-button" id="lookup-reference">이 reference를 Devnet에서 조회</button><span class="small-note">실제 Devnet 지갑으로 위 링크를 결제한 뒤 누르면 RPC에서 찾아 같은 규칙으로 검증합니다.</span></div>
+        <pre id="checkout-json"></pre></details>
+    </div>
+    <p id="checkout-feedback" class="feedback" role="status" aria-live="polite"></p>
+    <p class="small-note disclaimer">고정 데모 환율 1 USDC = 1,400원 (실시간 시세 아님) · 프리셋 결제는 브라우저 안의 시뮬레이션이며 실제 자금이 움직이지 않습니다 · 가맹점명은 가상입니다 · 실제 체인 증거는 “실제 Devnet 결제 2건 재검증”에서 Solana Explorer로 확인하세요.</p>
+  </section>
   <aside class="audit-callout" aria-labelledby="audit-heading">
     <div><p class="eyebrow">RECEIPT VERIFICATION</p><h2 id="audit-heading">Trustless Audit View</h2>
       <p>Check deposit signatures, settlement transfers and the SHA-256 Memo against finalized Devnet records.</p></div>
