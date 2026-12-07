@@ -112,7 +112,7 @@ function verifyTransaction(tx, expected, token) {
 // primary route is the official Devnet RPC from the judge's own network. Fixed
 // methods, signatures and options still come solely from the pinned proof.
 function publicReader(fetchImpl) {
-  const proxy = '/api/devnet-rpc';
+  const secondary = 'https://solana-devnet.api.onfinality.io/public';
   const direct = 'https://api.devnet.solana.com';
   let preferred = direct;
   const genesis = new Map();
@@ -121,7 +121,7 @@ function publicReader(fetchImpl) {
       method: 'POST', cache: 'no-store', credentials: 'omit', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-      signal: AbortSignal.timeout(endpoint === proxy ? 17000 : 12000),
+      signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) throw new Error('Devnet RPC HTTP ' + response.status);
     const body = await response.json();
@@ -133,7 +133,7 @@ function publicReader(fetchImpl) {
     return genesis.get(endpoint);
   };
   return async (method, params) => {
-    for (const endpoint of [preferred, preferred === proxy ? direct : proxy]) {
+    for (const endpoint of [preferred, preferred === direct ? secondary : direct]) {
       try {
         const cluster = await readGenesis(endpoint);
         if (method === 'getGenesisHash') {

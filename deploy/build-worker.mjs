@@ -27,12 +27,10 @@ async function collect(dir, prefix = "") {
 }
 await collect(input);
 if (!assets["/index.html"]) throw new Error("Missing demo index.html");
-const evidence = JSON.parse(await readFile("docs/devnet-receipt.json", "utf8"));
-const signatures = [...evidence.deposits, ...evidence.settlementTransactions].map(row => row.signature);
 const src = await readFile("deploy/worker.ts", "utf8");
 const js = ts.transpileModule(src, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 },
 }).outputText;
-const entry = `export default createJudgeWorker(${JSON.stringify(assets)}, ${JSON.stringify(signatures)});`;
+const entry = `export default createJudgeWorker(${JSON.stringify(assets)});`;
 await mkdir(output, { recursive: true });
 await writeFile(join(output, "index.js"), `${js}\n${entry}\n`);

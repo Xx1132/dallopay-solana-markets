@@ -107,14 +107,14 @@ test('browser retries unavailable historical reads on a fixed independent Devnet
     const { method, params } = JSON.parse(String(init?.body));
     const endpoint = String(url);
     calls.push({ endpoint, method });
-    assert.ok(['/api/devnet-rpc', 'https://api.devnet.solana.com'].includes(endpoint));
+    assert.ok(['https://solana-devnet.api.onfinality.io/public', 'https://api.devnet.solana.com'].includes(endpoint));
     assert.equal(init?.credentials, 'omit');
     if (endpoint === 'https://api.devnet.solana.com' && method === 'getTransaction') return new Response(null, { status: 502 });
     return Response.json({ jsonrpc: '2.0', id: 1, result: await rpc(method, params) });
   };
   assert.equal((await runLiveAudit(evidence, { fetchImpl })).status, 'verified');
-  assert.equal(calls.filter(c => c.endpoint === '/api/devnet-rpc' && c.method === 'getGenesisHash').length, 1);
-  assert.equal(calls.filter(c => c.endpoint === '/api/devnet-rpc' && c.method === 'getTransaction').length, 4);
+  assert.equal(calls.filter(c => c.endpoint === 'https://solana-devnet.api.onfinality.io/public' && c.method === 'getGenesisHash').length, 1);
+  assert.equal(calls.filter(c => c.endpoint === 'https://solana-devnet.api.onfinality.io/public' && c.method === 'getTransaction').length, 4);
 });
 
 test('browser cannot use a fallback transaction from a provider on another cluster', async () => {

@@ -4,56 +4,36 @@ import { createJudgeWorker } from "../deploy/worker.js";
 
 const index = { "/index.html": { mime: "text/html", text: "<title>Demo</title>" } };
 const origin = "https://judge.example";
-const query = (method: string, params: unknown) => new Request(origin + "/api/devnet-rpc", {
-  method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-});
-const options = { encoding: "jsonParsed", commitment: "finalized", maxSupportedTransactionVersion: 0 };
+const worker = createJudgeWorker(index);
 
-test("judge origin serves explicit assets and cannot reach signing or operator routes", async () => {
-  const worker = createJudgeWorker(index, [], async () => assert.fail("unexpected upstream"));
-  assert.equal(await (await worker.fetch(new Request(origin))).text(), index["/index.html"].text);
-  for (const path of ["/.env", "/api/settle", "/constructor", "/mcp"]) {
+test("judge origin serves GET and HEAD only for bundled public files", async () => {
+  const response = await worker.fetch(new Request(origin));
+  assert.equal(await response.text(), index["/index.html"].text);
+  assert.equal(response.headers.get("Content-Type"), "text/html");
+  const head = await worker.fetch(new Request(origin, {method: "HEAD"}));
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+  for (const path of ["/.env", "/api/devnet-rpc", "/api/settle", "/constructor", "/mcp"]) {
     assert.equal((await worker.fetch(new Request(origin + path))).status, 404);
-    assert.equal((await worker.fetch(new Request(origin + path, { method: "POST" }))).status, 405);
   }
 });
 
-test("judge proxy permits only evidence signatures with finalized reads and cluster identity", async () => {
-  let calls = 0;
-  const worker = createJudgeWorker({}, ["known"], async (url, init) => {
-    assert.equal(url, "https://api.devnet.solana.com");
-    const body = JSON.parse(String(init?.body));
-    assert.ok(["getGenesisHash", "getTransaction"].includes(body.method));
-    if (body.method === "getTransaction") assert.deepEqual(body.params, ["known", options]);
-    calls++;
-    return Response.json({jsonrpc:"2.0",id:1,result:null});
-  });
-  for (const [method, params] of [["sendTransaction", ["known"]], ["getBalance", ["known"]], ["getTransaction", ["unknown", options]], ["getTransaction", ["known", {...options, commitment:"processed"}]], ["getGenesisHash", ["x".repeat(2048)]]] as const) {
-    assert.equal((await worker.fetch(query(method, params))).status, 400);
+test("judge origin rejects every write method even on a published asset", async () => {
+  for (const path of ["/", "/api/devnet-rpc", "/api/settle", "/mcp"]) {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const result = await worker.fetch(new Request(origin + path, {method}));
+      assert.equal(result.status, 405);
+      assert.equal(result.headers.get("Allow"), "GET, HEAD");
+    }
   }
-  assert.equal(calls, 0);
-  assert.equal((await worker.fetch(query("getTransaction", ["known", options]))).status, 200);
-  assert.equal((await worker.fetch(query("getGenesisHash", []))).status, 200);
-  assert.equal(calls, 2);
 });
 
-test("RPC outages remain failures and are never served as cached evidence", async () => {
-  const worker = createJudgeWorker({}, [], async () => { throw new Error("offline"); });
-  const response = await worker.fetch(query("getGenesisHash", []));
-  assert.equal(response.status, 502);
+test("browser connections limited to published assets and two fixed Devnet providers", async () => {
+  const response = await worker.fetch(new Request(origin));
+  const csp = response.headers.get("Content-Security-Policy")!;
+  const connect = csp.split("; ").find(value => value.startsWith("connect-src "));
+  assert.deepEqual(new Set(connect?.split(" ").slice(1)), new Set([
+    "'self'", "https://api.devnet.solana.com", "https://solana-devnet.api.onfinality.io",
+  ]));
   assert.equal(response.headers.get("Cache-Control"), "no-store");
-});
-
-test("transient Devnet RPC failure is retried once", async () => {
-  let calls = 0;
-  const worker = createJudgeWorker({}, [], async () => {
-    calls++;
-    if (calls === 1) return new Response(null, {status: 503});
-    return Response.json({ jsonrpc: "2.0", id: 1, result: "cluster" });
-  });
-  const response = await worker.fetch(query("getGenesisHash", []));
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).result, "cluster");
-  assert.equal(calls, 2);
 });
