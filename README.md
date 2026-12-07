@@ -6,7 +6,7 @@
 
 **1분 데모 (설치·지갑·토큰 불필요)**
 
-1. **[라이브 데모](https://dallopay-solana-markets.dallopay.chatgpt.site/)**를 엽니다. 맨 위에 **부산 가맹점 원클릭 결제 데모**가 있습니다.
+1. **[라이브 데모](https://dallopay-solana-markets.nanna5934.workers.dev/)**를 엽니다. 맨 위에 **부산 가맹점 원클릭 결제 데모**가 있습니다.
 2. **[부산 해운대 카페 4,500원 정산]**을 누릅니다. 약 2초 안에 다음 5단계가 끝납니다.
    견적(4,500원 → 3.214286 USDC) → Solana Pay 요청(reference·Memo) → 지갑 결제(시뮬레이션) → 8개 항목 검증 → 영수증 발급(SHA-256)
 3. 오른쪽 **자동 검증 로그**에서 같은 주문에 대한 공격 4건이 자동으로 거절되는 것을 확인합니다.
@@ -44,7 +44,7 @@ npm run build:demo && node deploy/build-worker.mjs   # 심사용 정적 사이�
 
 ## Try the live demo
 
-**[Open the settlement dashboard](https://dallopay-solana-markets.dallopay.chatgpt.site/)** · **[Audit the finalized Devnet receipt](https://dallopay-solana-markets.dallopay.chatgpt.site/#audit)**
+**[Open the settlement dashboard](https://dallopay-solana-markets.nanna5934.workers.dev/)** · **[Audit the finalized Devnet receipt](https://dallopay-solana-markets.nanna5934.workers.dev/#audit)**
 
 After a YES/NO prediction market resolves, each participant needs to know what they were owed and what reached their wallet. Try both paths without an account, wallet or token.
 
