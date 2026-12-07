@@ -15,3 +15,9 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Build the judge site and check the published evidence
+        run: |
+          npm run build:demo
+          node deploy/build-worker.mjs
+          echo '1fd33a6853e85e1f52554ad9613d12cfadc5f50c5eee45ef20ad5062869dce75  docs/devnet-receipt.json' | sha256sum --check
+          cmp docs/devnet-receipt.json dist-demo/devnet-receipt.json

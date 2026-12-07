@@ -159,7 +159,7 @@ export function createMcpServer(client: RailClient): McpServer {
         'Operator action. Fix a YES/NO outcome and prepare pro-rata payouts and their Memo. In external signing mode, return the exact unsigned batch for the organizer wallet. Resume with that signed transaction to broadcast devnet test tokens. Repeat until settled.',
       inputSchema: {
         market_id: z.string().min(4), outcome: z.enum(['YES', 'NO']), note: z.string().max(200).optional(),
-        signed_batch: z.object({ batchIndex: z.number().int().positive(), signedTransaction: z.string().min(1).max(1700) }).optional(),
+        signed_batch: z.object({ batchIndex: z.number().int().nonnegative(), signedTransaction: z.string().min(1).max(1700) }).optional(),
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },

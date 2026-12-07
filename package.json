@@ -11,6 +11,7 @@
   "scripts": {
     "start": "tsx src/server.ts",
     "dev": "tsx watch src/server.ts",
+    "build:demo": "node scripts/build-demo.mjs",
     "mcp": "tsx src/mcp.ts",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
     "typecheck": "tsc --noEmit",
@@ -18,7 +19,7 @@
     "wallet:sign": "tsx scripts/sign-batch.ts",
     "devnet:fund": "tsx scripts/devnet-fund.ts",
     "devnet:cycle": "tsx scripts/devnet-cycle.ts",
-    "devnet:verify": "tsx scripts/devnet-verify.ts"
+    "devnet:verify": "node --import tsx scripts/devnet-verify.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

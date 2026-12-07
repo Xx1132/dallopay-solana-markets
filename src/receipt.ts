@@ -13,7 +13,7 @@
 
 import { z } from 'zod';
 import { canonicalHash, canonicalJson } from './canonical.js';
-import { explorerTx, type ChainReader } from './chain.js';
+import { explorerTx, MEMO_PROGRAM, type ChainReader, type ParsedTransaction } from './chain.js';
 import { computeSettlement, MAX_FEE_BPS, type SettlementMath } from './payout.js';
 import { PublicKey } from '@solana/web3.js';
 import bs58 from 'bs58';
@@ -22,6 +22,7 @@ import type {
   Market,
   PlannedTransfer,
   ReceiptCheck,
+  PrecommitVerification,
   ReceiptVerification,
   SettlementPlan,
   SettlementSummary,
@@ -44,6 +45,7 @@ export const receiptInputSchema = z.object({
   hash: z.string().regex(/^[a-f0-9]{64}$/),
   plan: z.object({
     schema: z.literal('dallopay.prediction-settlement/v1'),
+    precommit: z.literal('memo-before-payout/v1').optional(),
     receiptId: z.string().min(1), marketId: z.string().min(1), question: z.string().min(1),
     outcome: side, mode: z.enum(['WINNERS', 'REFUND', 'EMPTY']), cluster: z.enum(['simulated', 'devnet']),
     token: z.object({ mint: address, symbol: z.string().min(1), decimals: z.number().int().min(0).max(9) }).strict(),
@@ -55,6 +57,7 @@ export const receiptInputSchema = z.object({
     batches: z.array(z.object({ index, transfers: z.array(transfer) }).strict()).nonempty(),
   }).strict(),
   batches: z.array(z.object({ index, signature: signature.nullable() })).nonempty(),
+  precommit: z.object({ signature: signature.nullable(), slot: z.number().int().safe().nonnegative().nullable() }).optional(),
 });
 
 export function receiptIdFor(marketId: string): string {
@@ -107,6 +110,7 @@ export function buildPlan(market: Market, confirmedBets: Bet[], batchSize: numbe
   const summary = resolution.preview;
   return {
     schema: 'dallopay.prediction-settlement/v1',
+    ...(summary.mode !== 'EMPTY' && { precommit: 'memo-before-payout/v1' as const }),
     receiptId: receiptIdFor(market.id),
     marketId: market.id,
     question: market.question,
@@ -133,7 +137,56 @@ export function hashPlan(plan: SettlementPlan): string {
   return canonicalHash(plan);
 }
 
-type ReceiptProof = { hash: string; plan: SettlementPlan; batches: { index: number; signature: string | null }[] };
+type ReceiptProof = {
+  hash: string;
+  plan: SettlementPlan;
+  batches: { index: number; signature: string | null }[];
+  precommit?: { signature: string | null; slot: number | null };
+};
+
+export function precommitMemo(plan: SettlementPlan, hash: string): string {
+  return `DPSR-PRE1 ${plan.receiptId} sha256:${hash}`;
+}
+
+export function precommitChecks(tx: ParsedTransaction, plan: SettlementPlan, hash: string, signature: string) {
+  const { instructions, accountKeys } = tx.transaction.message;
+  return [
+    { name: 'precommit_succeeded', ok: tx.meta?.err === null && tx.transaction.signatures[0] === signature,
+      detail: 'Successful transaction with the recorded signature.' },
+    { name: 'precommit_has_slot', ok: Number.isSafeInteger(tx.slot) && tx.slot > 0, detail: 'RPC supplies a valid inclusion slot.' },
+    { name: 'precommit_pool_signed', ok: accountKeys[0]?.pubkey === plan.poolWallet && accountKeys[0]?.signer === true,
+      detail: 'The organizer signed the pre-commit transaction as its fee payer.' },
+    { name: 'precommit_memo_only', ok: instructions.length === 1 && instructions[0].programId === MEMO_PROGRAM &&
+        !(tx.meta?.innerInstructions ?? []).some(g => g.instructions.length) &&
+        memosOf(tx)[0] === precommitMemo(plan, hash),
+      detail: 'Only the Memo instruction commits the receipt ID and canonical plan hash.' },
+  ];
+}
+
+async function checkPrecommit(receipt: ReceiptProof, hash: string, reader: ChainReader): Promise<PrecommitVerification> {
+  const signature = receipt.precommit?.signature ?? null;
+  const result: PrecommitVerification = { status: 'failed', signature, slot: null, memo: null, checks: [] };
+  if (!receipt.plan.precommit && !receipt.precommit) {
+    result.status = receipt.plan.mode === 'EMPTY' ? 'not_required' : 'legacy';
+    return result;
+  }
+  if (!receipt.plan.precommit || !signature) {
+    result.checks.push({ name: 'precommit_proof', ok: false, detail: 'Missing the hash-bound policy or its pre-commit signature.' });
+    return result;
+  }
+  const tx = await reader.getParsedTransaction(signature);
+  if (!tx) {
+    result.checks.push({ name: 'precommit_found', ok: false, detail: 'Pre-commit transaction unavailable.' });
+    return result;
+  }
+  result.slot = tx.slot;
+  result.memo = memosOf(tx)[0] ?? null;
+  result.checks = precommitChecks(tx, receipt.plan, hash, signature);
+  result.checks.push({ name: 'precommit_slot', ok: receipt.precommit?.slot === tx.slot,
+    detail: 'The recorded pre-commit slot matches the RPC slot.' });
+  if (result.checks.every(c => c.ok)) result.status = 'verified';
+  return result;
+}
 
 function matchesSettlementRules({ plan, batches }: ReceiptProof): boolean {
   const unique = (ids: (string | number | null)[]) => new Set(ids).size === ids.length;
@@ -162,6 +215,7 @@ export async function verifyReceipt(
   const hashMatches = recomputedHash === receipt.hash;
   const planMatches = matchesSettlementRules(receipt);
   const onchain: ReceiptCheck[] = [];
+  const precommit = await checkPrecommit(receipt, recomputedHash, reader);
   for (const planned of receipt.plan.batches) {
     const record = receipt.batches.find((b) => b.index === planned.index);
     const signature = record?.signature ?? null;
@@ -181,6 +235,15 @@ export async function verifyReceipt(
       mint: receipt.plan.token.mint,
       transfers: planned.transfers,
     });
+    if (receipt.plan.precommit) {
+      const earlier = precommit.slot !== null && precommit.slot < tx.slot;
+      const detail = `Pre-commit slot ${precommit.slot ?? 'unknown'}, payout slot ${tx.slot}.`;
+      checks.push({ name: 'precommit_precedes_payout', ok: earlier, detail });
+      if (!earlier) {
+        precommit.status = 'failed';
+        precommit.checks.push({ name: 'precommit_precedes_payout', ok: false, detail });
+      }
+    }
     checks.push({ name: 'transaction_signature_matches', ok: tx.transaction.signatures[0] === signature, detail: 'RPC transaction signature matches the recorded batch.' });
     const memo = memosOf(tx).find((m) => m.startsWith(MEMO_PREFIX)) ?? null;
     onchain.push({
@@ -195,7 +258,8 @@ export async function verifyReceipt(
   }
   return {
     receiptId: receipt.plan.receiptId,
-    verified: hashMatches && planMatches && onchain.length > 0 && onchain.every((c) => c.ok),
+    precommit,
+    verified: precommit.status !== 'failed' && hashMatches && planMatches && onchain.length > 0 && onchain.every((c) => c.ok),
     planMatches,
     storedHash: receipt.hash,
     recomputedHash,

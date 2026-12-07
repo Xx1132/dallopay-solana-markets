@@ -293,13 +293,13 @@ const CLIENT = String.raw`
     let batches = '';
     if (s) {
       batches = '<div class="section"><h3>Settlement transactions</h3><div class="table-scroll"><table><thead><tr><th>Batch</th><th>Status</th><th>' + (simulated ? 'Simulated signature' : 'Solana Explorer') + '</th><th>Memo</th></tr></thead><tbody>' +
-        s.batches.map((b) => '<tr><td>' + b.index + '/' + s.batches.length + '</td><td>' + (b.status === 'CONFIRMED' ? chip('Confirmed', 'ok') : chip(b.status, 'wait')) + '</td><td>' + (b.signature ? link(b.explorerUrl, short(b.signature)) : '—') + '</td><td class="mono" style="font-size:11px;word-break:break-all">' + h(b.memo) + '</td></tr>').join('') +
+        (s.precommit ? [s.precommit, ...s.batches] : s.batches).map((b) => '<tr><td>' + (b.index === 0 ? 'Plan pre-commit' : b.index + '/' + s.batches.length) + '</td><td>' + (b.status === 'CONFIRMED' ? chip('Confirmed', 'ok') : chip(b.status, 'wait')) + (b.slot == null ? '' : '<br>Slot ' + h(b.slot)) + '</td><td>' + (b.signature ? link('https://explorer.solana.com/tx/' + encodeURIComponent(b.signature) + '?cluster=devnet', short(b.signature)) : '—') + '</td><td class="mono" style="font-size:11px;word-break:break-all">' + h(b.memo) + '</td></tr>').join('') +
         '</tbody></table></div></div>';
     }
     return '<div class="card" style="grid-column:1/-1"><h3>Resolution · ' + h(m.resolution.outcome) + ' · ' + h(p.mode) + '</h3>' +
       '<p class="hint">Pool ' + fmt(p.totalPool) + ' · winning side ' + fmt(p.winningPool) + ' · losing side ' + fmt(p.losingPool) + ' · fee ' + fmt(p.fee) + ' ' + h(sym()) + '</p>' +
       (rows ? '<div class="table-scroll"><table><thead><tr><th>' + (p.mode === 'REFUND' ? 'Refund wallet' : 'Winner') + '</th><th class="num">Stake</th><th class="num">Payout</th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '<p class="hint">Nothing to pay out.</p>') +
-      settle + batches + receiptBlock(m) + '</div>';
+      settle + batches + '</div>';
   }
 
   function receiptBlock(m) {
@@ -309,19 +309,22 @@ const CLIENT = String.raw`
     let result = '';
     if (c) {
       result = '<p role="status" class="verdict ' + (c.verified ? 'c-ok' : 'c-bad') + '">' + (c.verified ? (simulated ? 'Verified in simulation · memo and payouts match' : 'Verified on Devnet · memo and payouts match') : 'Verification failed') + '</p>' +
+        '<p>Plan pre-commit · ' + h(({ verified: 'Memo verified at slot ' + c.precommit.slot, legacy: 'Historical receipt with a same-transaction Memo', not_required: 'Empty market', failed: 'Verification failed' })[c.precommit.status]) + '</p>' +
         '<ul class="checks"><li><span class="' + (c.hashMatches ? 'ok' : 'no') + '">' + (c.hashMatches ? '✓' : '✗') + '</span><span>Re-hashed receipt <span class="mono hash">' + h(c.recomputedHash) + '</span></span></li>' +
         c.onchain.map((o) => o.checks.map((k) => '<li><span class="' + (k.ok ? 'ok' : 'no') + '">' + (k.ok ? '✓' : '✗') + '</span><span>Batch ' + o.batch + ' · ' + h(k.name) + ' — ' + h(k.detail) + '</span></li>').join('')).join('') + '</ul>';
     }
-    return '<div class="section"><h3>Receipt ' + h(s.receiptId) + '</h3><p class="hash mono">sha256 ' + h(s.hash) + '</p>' +
-      '<div class="row"><button class="btn btn-main" data-act="verify-receipt"' + (m.status === 'SETTLED' ? '' : ' disabled') + '>Re-hash &amp; verify</button><a class="btn btn-quiet" href="/api/receipts/' + encodeURIComponent(s.receiptId) + '" target="_blank" rel="noopener">Receipt JSON</a></div>' + result + '</div>';
+    return '<section class="card" aria-label="Trustless Audit View"><h3>Trustless Audit View</h3><p class="mono">' + h(s.receiptId) + '</p><p class="hash mono">Plan SHA-256 ' + h(s.hash) + '</p>' +
+      '<div class="row"><button class="btn btn-main" data-act="verify-receipt"' + (m.status === 'SETTLED' ? '' : ' disabled') + '>Re-hash &amp; verify</button><a class="btn btn-quiet" href="/api/receipts/' + encodeURIComponent(s.receiptId) + '" target="_blank" rel="noopener">Receipt JSON</a></div>' + result + '</section>';
   }
 
   function signingBlock(request) {
     const wallet = request.poolWallet || request.wallet;
     const settlement = state.market.settlement;
     const transfers = settlement.plan.batches.find((batch) => batch.index === request.batchIndex)?.transfers || [];
-    return '<section class="signing stack"><h3>Approve Devnet batch ' + h(request.batchIndex) + '</h3>' +
+    const title = request.batchIndex === 0 ? 'Pre-commit the settlement plan on Devnet' : 'Approve Devnet payout batch ' + h(request.batchIndex);
+    return '<section class="signing stack"><h3>' + title + '</h3>' +
       '<p class="hint">Organizer wallet <code class="hash">' + h(wallet) + '</code></p>' +
+      '<p class="hint">Settlement plan SHA-256 <code class="hash">' + h(settlement.hash) + '</code></p>' +
       (transfers.length ? '<div class="table-scroll"><table><thead><tr><th>Transfer</th><th>Recipient</th><th class="num">' + h(sym()) + '</th></tr></thead><tbody>' + transfers.map(t => '<tr><td>' + h(t.kind) + '</td><td class="hash mono">' + h(t.wallet) + '</td><td class="num">' + fmt(t.amount) + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="hint">Memo anchor only. This batch has no token transfers.</p>') +
       '<button type="button" class="btn btn-main" data-act="wallet-sign">Sign with Solana wallet</button>' +
       '<details><summary>Use the command-line signer</summary><div class="stack">' +
@@ -371,7 +374,7 @@ const CLIENT = String.raw`
     const m = state.market;
     if (!m) return;
     $('#detail').innerHTML = '<div class="head"><div><h2>' + h(m.question) + '</h2><div class="sub mono">' + h(m.id) + ' · closes ' + h(when(m.closesAt)) + '</div></div>' + marketChip(m.status) + '</div>' +
-      timeline(m) + '<p class="hint err" id="detail-msg" role="alert">' + h(state.msg) + '</p>' +
+      receiptBlock(m) + timeline(m) + '<p class="hint err" id="detail-msg" role="alert">' + h(state.msg) + '</p>' +
       '<div class="cards">' + poolCard(m) + betCard(m) + resolutionCard(m) + '</div>' +
       '<div class="section"><h3>Bets</h3>' + betsTable(m) + '</div>';
     const form = $('#bet-form');

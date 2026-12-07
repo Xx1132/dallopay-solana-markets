@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { Connection, Keypair, Transaction } from '@solana/web3.js';
 import { assertDevnet } from '../src/chain.js';
 import { archivedDevnetBlockhash, settlementTransaction } from '../src/devnet.js';
-import { hashPlan, memoFor } from '../src/receipt.js';
+import { hashPlan, memoFor, precommitMemo } from '../src/receipt.js';
 import type { SettlementPlan } from '../src/types.js';
 
 interface RequestEnvelope {
@@ -74,7 +74,8 @@ async function main(): Promise<void> {
       plan.cluster !== 'devnet' || market.id !== plan.marketId || market.settlement.hash !== expectedHash || hashPlan(plan) !== expectedHash) {
     throw new Error('Expected a pending Devnet batch for the reviewed settlement plan.');
   }
-  const planned = plan.batches[batch.batchIndex - 1];
+  const commitment = batch.batchIndex === 0 && plan.precommit === 'memo-before-payout/v1';
+  const planned = commitment ? { index: 0, transfers: [] } : plan.batches[batch.batchIndex - 1];
   if (!Number.isSafeInteger(batch.batchIndex) || !planned || planned.index !== batch.batchIndex ||
       !Number.isSafeInteger(batch.lastValidBlockHeight) || batch.lastValidBlockHeight <= 0 ||
       (batch.wallet ?? batch.poolWallet) !== plan.poolWallet) {
@@ -87,7 +88,8 @@ async function main(): Promise<void> {
       transaction.signatures[0].signature !== null || !transaction.signatures[0].publicKey.equals(wallet)) {
     throw new Error('Expected an unsigned transaction with the organizer as its only signer and fee payer.');
   }
-  const expected = settlementTransaction(wallet, planned.transfers, memoFor(plan, expectedHash, planned.index), plan.token);
+  const memo = commitment ? precommitMemo(plan, expectedHash) : memoFor(plan, expectedHash, planned.index);
+  const expected = settlementTransaction(wallet, planned.transfers, memo, plan.token);
   expected.recentBlockhash = blockhash;
   expected.feePayer = wallet;
   if (!transaction.serializeMessage().equals(expected.serializeMessage())) {

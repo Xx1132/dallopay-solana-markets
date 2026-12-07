@@ -25,8 +25,8 @@ import { parseAmount } from './amount.js';
 import { explorerAddress, explorerTx, RpcReader, type ChainReader, type SettlementSender } from './chain.js';
 import { isWallet, loadConfig, type AppConfig } from './config.js';
 import { DevnetSender } from './devnet.js';
-import { receiptInputSchema, verifyReceipt } from './receipt.js';
-import { MarketService, RailError } from './service.js';
+import { receiptInputSchema } from './receipt.js';
+import { MarketService, publicBatch, RailError } from './service.js';
 import { SimulatedLedger, simulatedSender } from './simulated.js';
 import { Store } from './store.js';
 import type { Bet, Market } from './types.js';
@@ -52,7 +52,8 @@ export function createRuntime(config: AppConfig, options: { now?: () => Date; co
     reader = new RpcReader(config.rpcUrl);
     sender = new DevnetSender(new Connection(config.rpcUrl, 'confirmed'), config.poolSigner ?? new PublicKey(config.poolWallet));
   }
-  const service = new MarketService({ config, store, reader, sender, now: options.now, confirmTimeoutMs: options.confirmTimeoutMs, pollMs: options.pollMs });
+  const settlementReader = ledger ?? new RpcReader(config.rpcUrl, fetch, 'finalized');
+  const service = new MarketService({ config, store, reader, settlementReader, sender, now: options.now, confirmTimeoutMs: options.confirmTimeoutMs, pollMs: options.pollMs });
   return { config, service, reader, ledger };
 }
 
@@ -80,6 +81,7 @@ function marketView(service: MarketService, market: Market, withBets = true) {
           startedAt: s.startedAt,
           settledAt: s.settledAt,
           plan: s.plan,
+          ...(s.precommit && { precommit: publicBatch(s.precommit) }),
           batches: s.batches.map((b) => ({
             index: b.index,
             memo: b.memo,
@@ -175,18 +177,21 @@ export function createApp(runtime: Runtime): express.Express {
     const id = String(req.params.id);
     const { batchIndex, signedTransaction } = req.body ?? {};
     const signing = batchIndex !== undefined || signedTransaction !== undefined;
-    if (signing && (!Number.isSafeInteger(batchIndex) || batchIndex < 1 ||
+    if (signing && (!Number.isSafeInteger(batchIndex) || batchIndex < 0 ||
         typeof signedTransaction !== 'string' || signedTransaction.length > 1700 || !signedTransaction.length)) {
       throw new RailError(400, 'invalid_signed_batch', 'Provide the batch index and its signed base64 transaction.');
     }
     try {
       const market = await service.settleMarket(id, signing ? { batchIndex, signedTransaction } : undefined);
-      const next = market.settlement?.batches.find((b) => b.status === 'AWAITING_SIGNATURE');
+      const record = market.settlement!;
+      const next = record.precommit?.status === 'AWAITING_SIGNATURE' ? record.precommit :
+        record.batches.find((b) => b.status === 'AWAITING_SIGNATURE');
       if (next) {
         res.status(202);
         return {
           state: 'awaiting_signature',
           signingRequest: {
+            kind: next.index === 0 ? 'precommit' : 'payout',
             batchIndex: next.index,
             unsignedTransaction: next.wire,
             wallet: market.poolWallet,
@@ -214,7 +219,7 @@ export function createApp(runtime: Runtime): express.Express {
     if (!parsed.success) throw new RailError(400, 'invalid_receipt', 'Provide the full receipt document returned by GET /api/receipts/:id.');
     const body = parsed.data;
     if (body.plan.cluster !== config.cluster) throw new RailError(400, 'cluster_mismatch', 'Receipt and rail must use the same cluster.');
-    return verifyReceipt({ hash: body.hash, plan: body.plan, batches: body.batches }, runtime.reader);
+    return service.auditReceipt(body);
   }));
 
   if (ledger) {

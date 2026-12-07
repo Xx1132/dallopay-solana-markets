@@ -104,6 +104,8 @@ export interface PlannedTransfer {
 
 /** The hashed body of a settlement receipt. Canonical JSON of this object is what the memo commits to. */
 export interface SettlementPlan {
+  /** Part of the hash; legacy receipts predate the separate memo transaction. */
+  precommit?: 'memo-before-payout/v1';
   schema: 'dallopay.prediction-settlement/v1';
   receiptId: string;
   marketId: string;
@@ -151,6 +153,7 @@ export interface SettlementRecord {
   receiptId: string;
   hash: string;
   plan: SettlementPlan;
+  precommit?: BatchRecord;
   batches: BatchRecord[];
   startedAt: string;
   settledAt: string | null;
@@ -166,7 +169,16 @@ export interface ReceiptCheck {
   checks: { name: string; ok: boolean; detail: string }[];
 }
 
+export interface PrecommitVerification {
+  status: 'verified' | 'failed' | 'legacy' | 'not_required';
+  signature: string | null;
+  slot: number | null;
+  memo: string | null;
+  checks: { name: string; ok: boolean; detail: string }[];
+}
+
 export interface ReceiptVerification {
+  precommit: PrecommitVerification;
   receiptId: string;
   verified: boolean;
   planMatches: boolean;

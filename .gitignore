@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 dist/
+dist-demo/
 *.tsbuildinfo
 
 # Secrets: never commit

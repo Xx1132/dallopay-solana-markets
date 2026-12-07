@@ -91,7 +91,9 @@ if (market.status === 'OPEN') await service.resolveMarket(market.id, { outcome: 
 for (let i = 0; service.getMarket(market.id).status !== 'SETTLED'; i++) {
   if (i >= 24) throw new Error('Settlement is still pending. Re-run the cycle to resume.');
   try {
-    const batch = service.getMarket(market.id).settlement?.batches.find(b => b.status === 'AWAITING_SIGNATURE');
+    const settlement = service.getMarket(market.id).settlement;
+    const batch = settlement?.precommit?.status === 'AWAITING_SIGNATURE' ? settlement.precommit :
+      settlement?.batches.find(b => b.status === 'AWAITING_SIGNATURE');
     if (batch?.wire) {
       const tx = Transaction.from(Buffer.from(batch.wire, 'base64'));
       tx.partialSign(organizer);

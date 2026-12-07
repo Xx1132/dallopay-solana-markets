@@ -98,7 +98,11 @@ export function explorerAddress(address: string, cluster: string): string | null
 
 /** JSON-RPC reader used in devnet mode and by the standalone receipt verifier. */
 export class RpcReader implements ChainReader {
-  constructor(private readonly url: string, private readonly fetchImpl: typeof fetch = fetch) {}
+  constructor(
+    private readonly url: string,
+    private readonly fetchImpl: typeof fetch = fetch,
+    private readonly commitment: 'confirmed' | 'finalized' = 'confirmed',
+  ) {}
 
   async call<T>(method: string, params: unknown[]): Promise<T> {
     let lastError: unknown;
@@ -125,7 +129,7 @@ export class RpcReader implements ChainReader {
 
   async getSignaturesForAddress(address: string, limit = 50): Promise<SignatureInfo[]> {
     await assertDevnet(this);
-    const rows = await this.call<SignatureInfo[]>('getSignaturesForAddress', [address, { limit, commitment: 'confirmed' }]);
+    const rows = await this.call<SignatureInfo[]>('getSignaturesForAddress', [address, { limit, commitment: this.commitment }]);
     return rows.map((r) => ({ signature: r.signature, slot: r.slot ?? null, blockTime: r.blockTime ?? null, err: r.err ?? null }));
   }
 
@@ -133,7 +137,7 @@ export class RpcReader implements ChainReader {
     await assertDevnet(this);
     return this.call<ParsedTransaction | null>('getTransaction', [
       signature,
-      { encoding: 'jsonParsed', commitment: 'confirmed', maxSupportedTransactionVersion: 0 },
+      { encoding: 'jsonParsed', commitment: this.commitment, maxSupportedTransactionVersion: 0 },
     ]);
   }
 

@@ -1,10 +1,23 @@
 # DalloPay Prediction Settlement Rail
 
-Split a resolved YES/NO market between its winning wallets and give each participant a receipt they can check against Solana. A Solana Pay reference identifies each stake. Each payout transaction includes the exact transfers and a Memo committing to the same canonical settlement plan.
+## Try the live demo
 
-Built on December 6, 2026 during the [Solana Perps and Prediction Markets hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets) for the main track. This repository adds the binary market lifecycle, stake verification, pro-rata payout engine, organizer wallet signing, receipt verifier, dashboard and five market-specific MCP tools. It follows the TypeScript and API conventions of [DalloPay Solana Pay](https://github.com/Xx1132/dallopay-solana-pay) and [DalloPay MCP](https://github.com/Xx1132/dallopay-mcp).
+**[Open the settlement dashboard](https://dallopay-solana-markets.dallopay.chatgpt.site/)** · **[Audit the finalized Devnet receipt](https://dallopay-solana-markets.dallopay.chatgpt.site/#audit)**
 
-## Try the dashboard
+After a YES/NO prediction market resolves, each participant needs to know what they were owed and what reached their wallet. Try both paths without an account, wallet or token.
+
+| Mode | What you can do |
+| --- | --- |
+| Simulated Mode | Create a sample market, place YES and NO bets, choose an outcome, commit the plan, settle and verify the receipt. The simulation runs in your browser tab with the rail's integer payout engine. |
+| Live Devnet Audit | Re-read three deposits and the split payout from Solana Devnet. Compare signatures, Memos and token balance changes with the published plan. The settlement finalized in slot `530108140`. |
+
+The judge's browser queries the official Solana Devnet RPC directly. If the endpoint is unreachable, the public Cloudflare Worker can relay the same read queries for the four published signatures. Each route checks the Devnet genesis hash. The organizer API and wallet signing tools run separately. The archived run used a six-decimal SPL test token and anchored its Memo in the payout transaction. Simulated Mode also demonstrates the separate pre-commit introduced on December 7.
+
+To reproduce the public build, run `npm ci`, `npm run build:demo` and `node deploy/build-worker.mjs`. The Cloudflare Worker entry point is `dist/server/index.js`.
+
+Built on December 6–7, 2026 during the [Solana Perps and Prediction Markets hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets) for the main track. This repository adds the binary market lifecycle, stake verification, pro-rata payout engine, organizer wallet signing, receipt verifier, dashboard and five market-specific MCP tools. It follows the TypeScript and API conventions of [DalloPay Solana Pay](https://github.com/Xx1132/dallopay-solana-pay) and [DalloPay MCP](https://github.com/Xx1132/dallopay-mcp).
+
+## Run the local operator dashboard
 
 Use Node.js 22.13+ or Node.js 24. From the repository root:
 
@@ -19,7 +32,7 @@ Open <http://127.0.0.1:3000>. The default is **SIMULATED**. Select **Load sample
 
 | Claim | Status | Reproduce or inspect |
 | --- | --- | --- |
-| Market lifecycle, wallet signing, payout math, rejection cases, MCP and HTTP | Verified · 51/51 tests passed | [GitHub Actions on Ubuntu](https://github.com/Xx1132/dallopay-solana-markets/actions/runs/47651129470) · `npm ci`, `npm run typecheck` and `npm test` |
+| Market lifecycle, wallet signing, payout math, rejection cases, MCP and HTTP | Original 51 regression tests plus the judge dashboard, read-only audit and plan pre-commit checks | [GitHub Actions on Ubuntu](https://github.com/Xx1132/dallopay-solana-markets/actions/workflows/test.yml) · `npm ci`, `npm run typecheck` and `npm test` |
 | Finalized Devnet deposits, split payout and Memo | Verified · three deposits, two winners and a fee paid in one batch | [Public receipt](docs/devnet-receipt.json) · [Live run and independent read-back](https://github.com/Xx1132/dallopay-solana-markets/actions/runs/47651181813) |
 | Circle-issued Devnet USDC execution | Not verified | This run used a custom six-decimal SPL test mint. The server also has a Circle Devnet USDC configuration. |
 | Mainnet payments | Not verified | Devnet genesis is checked before a live transaction. All demo assets are test funds. |
@@ -45,7 +58,11 @@ The independent read-back rechecked each signed deposit, recomputed the plan has
 
 ## Who controls the funds?
 
-Bettors sign their own payments. The default Devnet API and MCP process hold no organizer signing key. The organizer wallet **does** control the pooled tokens and declares the outcome. It must approve each batch. Participants therefore trust the organizer's custody and result. The Memo proves which plan the organizer executed. There is no escrow program, independent oracle, or price feed adjudicating the result in this version.
+Bettors sign their own payments. The organizer controls the pool wallet and declares the outcome. In the default Devnet configuration the organizer signs outside the API and MCP processes. Custody, outcome selection, inclusion of bets and payments made outside the rail still depend on the organizer.
+
+For a new settlement with payouts or refunds, the organizer first signs a separate Memo-only transaction containing `DPSR-PRE1 <receiptId> sha256:<plan hash>`. The hash covers the outcome, stakes, fee, recipients and exact amounts in every batch. The rail waits for this Memo to finalize before releasing a payout batch for signing. Each payout carries the same hash. The verifier recomputes the rules and checks the earlier slot, signer, per-wallet credits and pool debit in integer base units. A difference of one base unit fails the check.
+
+An empty market has no funds to distribute and keeps its single Memo receipt. A historical receipt such as the December 6 example can pass the payout audit with a `legacy` pre-commit status. Previously issued legacy payout drafts retain their signed plan. To check any exported Devnet receipt, run `npm run devnet:verify -- path/to/receipt.json`. To include the deposits, pass the full evidence file.
 
 Quotes close at their expiry or the market's deadline. The organizer can also finalize an outcome early. Resolution reconciles outstanding references before freezing the payout plan. A late or mismatched payment can still reach the SPL account. Its rejection removes it from the market calculation, and the organizer must reconcile that transfer separately.
 
@@ -75,7 +92,7 @@ Select Devnet in the wallet before opening a Solana Pay link. A transfer request
 npm run wallet:sign -- --request pending.json --keypair secrets/pool.keypair.json --expect-hash <reviewed-plan-sha256> --out signed.json
 ```
 
-POST the contents of `signed.json` to the same settlement endpoint using the operator token. Each batch gets a separate approval. Repeating a request resumes the stored batch. If approval times out, the local signer can reconcile the original draft against an archival Devnet RPC or a previously captured trusted blockhash checkpoint. Transfers and the Memo are atomic within each batch. For a multi-batch market, a later batch can remain pending after earlier ones finalize.
+POST the contents of `signed.json` to the same settlement endpoint using the operator token. Signing request index 0 approves the Memo-only pre-commit for a funded settlement. Payout batches start at index 1 and each gets a separate approval. Repeating a request resumes the stored batch. If approval times out, the local signer can reconcile the original draft against an archival Devnet RPC or a previously captured trusted blockhash checkpoint. Transfers and the Memo are atomic within each batch. For a multi-batch market, a later batch can remain pending after earlier ones finalize.
 
 ## HTTP and MCP
 

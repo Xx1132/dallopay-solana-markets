@@ -19,10 +19,10 @@ import { AmountError, formatExact, parseAmount } from './amount.js';
 import type { ChainReader, SettlementSender } from './chain.js';
 import { isWallet, type AppConfig } from './config.js';
 import { computeSettlement, type Stake } from './payout.js';
-import { buildPlan, hashPlan, memoFor, summarize, verifyReceipt } from './receipt.js';
+import { buildPlan, hashPlan, memoFor, precommitChecks, precommitMemo, summarize, verifyReceipt } from './receipt.js';
 import { encodeTransferRequest } from './solana-pay.js';
 import type { Store } from './store.js';
-import type { Bet, Market, ReceiptVerification, RejectCode, RejectedAttempt, Side } from './types.js';
+import type { BatchRecord, Bet, Market, ReceiptVerification, RejectCode, RejectedAttempt, Side } from './types.js';
 import { analyzeBetTransaction, analyzeSettlementTransaction } from './verify.js';
 
 export class RailError extends Error {
@@ -35,6 +35,7 @@ export interface ServiceDeps {
   config: AppConfig;
   store: Store;
   reader: ChainReader;
+  settlementReader?: ChainReader;
   sender: SettlementSender | null;
   now?: () => Date;
   /** How long one settle call waits for a sent batch to confirm. */
@@ -53,6 +54,7 @@ export class MarketService {
   readonly config: AppConfig;
   private readonly store: Store;
   private readonly reader: ChainReader;
+  private readonly settlementReader: ChainReader;
   private readonly sender: SettlementSender | null;
   private readonly now: () => Date;
   private readonly confirmTimeoutMs: number;
@@ -63,6 +65,7 @@ export class MarketService {
     this.store = deps.store;
     this.store.bind(deps.config.cluster, deps.config.poolWallet);
     this.reader = deps.reader;
+    this.settlementReader = deps.settlementReader ?? deps.reader;
     this.sender = deps.sender;
     this.now = deps.now ?? (() => new Date());
     this.confirmTimeoutMs = deps.confirmTimeoutMs ?? 60_000;
@@ -350,11 +353,49 @@ export class MarketService {
       };
       market.status = 'RESOLVED';
       this.store.save();
+      // Publish the plan at resolution. External wallets receive this memo-only
+      // draft on their next settle call. An interrupted anchor resumes there too.
+      if (confirmed.length && this.sender) {
+        const commitment = this.prepareSettlement(market).precommit!;
+        await this.driveBatch(commitment, [], market);
+      }
       return market;
     });
   }
 
   // ---- settlement ----------------------------------------------------------
+
+  private prepareSettlement(market: Market) {
+    const old = market.settlement;
+    if (old && hashPlan(old.plan) !== old.hash) {
+      throw new RailError(409, 'settlement_plan_changed', 'Stored settlement plan does not match its pinned hash.');
+    }
+    // An old unsigned/signed transaction may already be held by a wallet. Only
+    // migrate a legacy plan when no draft was ever issued or broadcast.
+    const upgrade = old && old.plan.mode !== 'EMPTY' && !old.plan.precommit &&
+      old.batches.every(b => b.status === 'PENDING' && !b.wire && !b.signature && b.sendAttempts === 0);
+    if (!old || upgrade) {
+      const confirmed = this.betsFor(market.id).filter(b => b.status === 'CONFIRMED');
+      const plan = old ? { ...old.plan, precommit: 'memo-before-payout/v1' as const }
+        : buildPlan(market, confirmed, this.config.batchSize, this.config.cluster);
+      const hash = hashPlan(plan);
+      market.settlement = {
+        receiptId: plan.receiptId, hash, plan,
+        ...(plan.precommit && { precommit: pendingBatch(0, precommitMemo(plan, hash)) }),
+        batches: plan.batches.map(b => pendingBatch(b.index, memoFor(plan, hash, b.index))),
+        startedAt: old?.startedAt ?? this.now().toISOString(), settledAt: null,
+      };
+      this.store.save();
+    }
+    const record = market.settlement!;
+    if (Boolean(record.precommit) !== Boolean(record.plan.precommit) ||
+        (record.precommit && (record.precommit.index !== 0 || record.precommit.memo !== precommitMemo(record.plan, record.hash))) ||
+        record.batches.length !== record.plan.batches.length ||
+        !record.batches.every((b, i) => b.index === i + 1 && b.memo === memoFor(record.plan, record.hash, b.index))) {
+      throw new RailError(409, 'settlement_plan_changed', 'The stored transaction schedule does not match its pinned plan.');
+    }
+    return record;
+  }
 
   async settleMarket(marketId: string, walletSignature?: { batchIndex: number; signedTransaction: string }): Promise<Market> {
     return this.store.withLock(marketId, async () => {
@@ -363,46 +404,31 @@ export class MarketService {
       if (!market.resolution) throw new RailError(409, 'not_resolved', 'Resolve the market before settling it.');
       if (!this.sender) throw new RailError(503, 'settlement_unavailable', 'No settlement signer is configured.');
 
-      if (!market.settlement) {
-        const confirmed = this.betsFor(marketId).filter((b) => b.status === 'CONFIRMED');
-        const plan = buildPlan(market, confirmed, this.config.batchSize, this.config.cluster);
-        const hash = hashPlan(plan);
-        market.settlement = {
-          receiptId: plan.receiptId,
-          hash,
-          plan,
-          batches: plan.batches.map((b) => ({
-            index: b.index,
-            memo: memoFor(plan, hash, b.index),
-            status: 'PENDING',
-            signature: null,
-            wire: null,
-            lastValidBlockHeight: null,
-            slot: null,
-            blockTime: null,
-            sendAttempts: 0,
-          })),
-          startedAt: this.now().toISOString(),
-          settledAt: null,
-        };
-        market.status = 'SETTLING';
-        this.store.save();
+      const record = this.prepareSettlement(market);
+      market.status = 'SETTLING';
+      this.store.save();
+      const anchor = record.precommit;
+      if (anchor?.status === 'CONFIRMED') {
+        // Reopen the durable proof after a restart before trusting an old status flag.
+        const tx = anchor.signature && await this.settlementReader.getParsedTransaction(anchor.signature);
+        if (!tx || tx.slot !== anchor.slot || precommitChecks(tx, record.plan, record.hash, anchor.signature!).some(c => !c.ok)) {
+          throw new RailError(503, 'precommit_proof_unavailable', 'Cannot verify the pre-commit transaction before releasing payouts.');
+        }
       }
-
-      const record = market.settlement;
+      const steps = anchor ? [anchor, ...record.batches] : record.batches;
       if (walletSignature && (!Number.isInteger(walletSignature.batchIndex) ||
-          !record.batches.some((b) => b.index === walletSignature.batchIndex) ||
+          !steps.some((b) => b.index === walletSignature.batchIndex) ||
           typeof walletSignature.signedTransaction !== 'string' || !walletSignature.signedTransaction.length)) {
         throw new RailError(400, 'invalid_signed_batch', 'Supply a valid batchIndex and a signed transaction.');
       }
-      for (const batch of record.batches) {
+      for (const batch of steps) {
         if (batch.status === 'CONFIRMED') continue;
-        const planned = record.plan.batches.find((b) => b.index === batch.index)!;
-        const confirmed = await this.driveBatch(batch, planned.transfers, market, walletSignature);
+        const transfers = batch.index === 0 ? [] : record.plan.batches[batch.index - 1].transfers;
+        const confirmed = await this.driveBatch(batch, transfers, market, walletSignature);
         if (!confirmed) {
           this.store.save();
           if (batch.status === 'AWAITING_SIGNATURE') return market;
-          throw new RailError(202, 'settlement_in_progress', `Batch ${batch.index} is not confirmed yet. Call settle again to continue; it will not pay twice.`);
+          throw new RailError(202, 'settlement_in_progress', `Transaction ${batch.index} awaits confirmation. Retry to resume from its stored signature.`);
         }
       }
       record.settledAt = this.now().toISOString();
@@ -442,7 +468,7 @@ export class MarketService {
       }
       batch.wire = walletSignature.signedTransaction;
     } else {
-      const built = await sender.build(transfers, batch.memo, market.token);
+      const built = await sender.build(transfers, batch.memo, market.settlement!.plan.token);
       batch.signature = built.signature;
       batch.wire = built.wire;
       batch.lastValidBlockHeight = built.lastValidBlockHeight;
@@ -475,14 +501,15 @@ export class MarketService {
   }
 
   private async markConfirmed(batch: NonNullable<Market['settlement']>['batches'][number], market: Market): Promise<boolean> {
-    const tx = await this.reader.getParsedTransaction(batch.signature!).catch(() => null);
+    const tx = await this.settlementReader.getParsedTransaction(batch.signature!).catch(() => null);
     if (!tx) return false;
     const plan = market.settlement!.plan;
-    const checks = analyzeSettlementTransaction(tx, {
-      memo: batch.memo, poolWallet: market.poolWallet, mint: market.token.mint,
-      transfers: plan.batches[batch.index - 1].transfers,
-    });
-    if (tx.transaction.signatures[0] !== batch.signature || checks.some((c) => !c.ok)) {
+    const checks = batch.index === 0 ? precommitChecks(tx, plan, market.settlement!.hash, batch.signature!) :
+      analyzeSettlementTransaction(tx, { memo: batch.memo, poolWallet: plan.poolWallet, mint: plan.token.mint,
+        transfers: plan.batches[batch.index - 1].transfers });
+    const commitment = market.settlement!.precommit;
+    const wrongSlot = commitment && batch.index > 0 && (commitment.slot === null || tx.slot <= commitment.slot);
+    if (wrongSlot || tx.transaction.signatures[0] !== batch.signature || checks.some((c) => !c.ok)) {
       throw new RailError(503, 'settlement_proof_mismatch', 'The finalized transaction did not match the stored batch. Inspect its signature before retrying.');
     }
     batch.status = 'CONFIRMED';
@@ -511,14 +538,28 @@ export class MarketService {
       status: market.status,
       settledAt: s.settledAt,
       plan: s.plan,
-      batches: s.batches.map((b) => ({ index: b.index, memo: b.memo, status: b.status, signature: b.signature, slot: b.slot, blockTime: b.blockTime })),
+      ...(s.precommit && { precommit: publicBatch(s.precommit) }),
+      batches: s.batches.map(publicBatch),
     };
   }
 
   async verifyReceipt(receiptId: string): Promise<ReceiptVerification> {
     const market = this.findReceipt(receiptId);
-    return verifyReceipt(market.settlement!, this.reader, this.now());
+    return this.auditReceipt(market.settlement!);
   }
+
+  auditReceipt(document: Parameters<typeof verifyReceipt>[0]) {
+    return verifyReceipt(document, this.settlementReader, this.now());
+  }
+}
+
+function pendingBatch(index: number, memo: string): BatchRecord {
+  return { index, memo, status: 'PENDING', signature: null, wire: null, lastValidBlockHeight: null,
+    slot: null, blockTime: null, sendAttempts: 0 };
+}
+
+export function publicBatch(b: BatchRecord) {
+  return { index: b.index, memo: b.memo, status: b.status, signature: b.signature, slot: b.slot, blockTime: b.blockTime };
 }
 
 function stamp(date: Date): string {
