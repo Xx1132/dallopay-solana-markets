@@ -112,7 +112,7 @@ function verifyTransaction(tx, expected, token) {
 // primary route is the official Devnet RPC from the judge's own network. Fixed
 // methods, signatures and options still come solely from the pinned proof.
 function publicReader(fetchImpl) {
-  const secondary = 'https://solana-devnet.api.onfinality.io/public';
+  const secondary = 'https://solana-devnet.gateway.tatum.io';
   const direct = 'https://api.devnet.solana.com';
   let preferred = direct;
   const genesis = new Map();

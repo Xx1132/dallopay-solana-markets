@@ -33,7 +33,7 @@ test("browser connections limited to published assets and two fixed Devnet provi
   const csp = response.headers.get("Content-Security-Policy")!;
   const connect = csp.split("; ").find(value => value.startsWith("connect-src "));
   assert.deepEqual(new Set(connect?.split(" ").slice(1)), new Set([
-    "'self'", "https://api.devnet.solana.com", "https://solana-devnet.api.onfinality.io",
+    "'self'", "https://api.devnet.solana.com", "https://solana-devnet.gateway.tatum.io",
   ]));
   assert.equal(response.headers.get("Cache-Control"), "no-store");
 });

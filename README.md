@@ -11,7 +11,7 @@ After a YES/NO prediction market resolves, each participant needs to know what t
 | Simulated Mode | Create a sample market, place YES and NO bets, choose an outcome, commit the plan, settle and verify the receipt. The simulation runs in your browser tab with the rail's integer payout engine. |
 | Live Devnet Audit | Re-read three deposits and the split payout from Solana Devnet. Compare signatures, Memos and token balance changes with the published plan. The settlement finalized in slot `530108140`. |
 
-The public Cloudflare Worker serves static files. The browser reads the four published signatures from the official Solana Devnet RPC, with OnFinality's public Devnet endpoint as a fallback. Each endpoint must return the Devnet genesis hash before its transactions are trusted. The organizer API and wallet signing tools run separately. The archived run used a six-decimal SPL test token and anchored its Memo in the payout transaction. Simulated Mode also demonstrates the separate pre-commit introduced on December 7.
+The public Cloudflare Worker serves static files. The browser reads the four published signatures from the official Solana Devnet RPC, with Tatum's public Devnet endpoint as a fallback. Each endpoint must return the Devnet genesis hash before its transactions are trusted. The organizer API and wallet signing tools run separately. The archived run used a six-decimal SPL test token and anchored its Memo in the payout transaction. Simulated Mode also demonstrates the separate pre-commit introduced on December 7.
 
 To reproduce the public build, run `npm ci`, `npm run build:demo` and `node deploy/build-worker.mjs`. The Cloudflare Worker entry point is `dist/server/index.js`.
 

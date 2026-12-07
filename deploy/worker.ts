@@ -12,7 +12,7 @@ const headers = {
   "Content-Security-Policy": [
     "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data:",
-    "connect-src https://api.devnet.solana.com https://solana-devnet.api.onfinality.io 'self'",
+    "connect-src https://api.devnet.solana.com https://solana-devnet.gateway.tatum.io 'self'",
     "object-src 'none'", "base-uri 'none'", "form-action 'none'",
   ].join("; "),
 };
