@@ -385,6 +385,9 @@ select option { background:#0a264a; }
   background:var(--dp-glass-pill); border:1px solid var(--line); box-shadow:var(--dp-glass-edge);
   font-size:13px; font-weight:650; line-height:1.35; color:var(--ink); max-width:100%;
 }
+.trust-link { color:inherit; text-decoration:underline; text-decoration-color:color-mix(in srgb, currentColor 40%, transparent); text-underline-offset:3px; }
+.trust-link:hover { text-decoration-color:currentColor; }
+.trust-link:focus-visible { outline:2px solid var(--dp-ok); outline-offset:3px; border-radius:4px; }
 .trust-badge svg { flex:none; width:18px; height:18px; fill:none; stroke:var(--dp-ok); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .trust-badge a { color:var(--dp-link); text-decoration:none; }
 .trust-badge a:hover { text-decoration:underline; }

@@ -4,6 +4,7 @@ const EN = {
   source: 'Source code',
   trustAria: 'Operating status',
   b1: 'Korea financial regulatory sandbox consulting completed (#1182)',
+  b1t: 'Record of the in-person consulting at a fintech lab · pre-consulting, not a sandbox designation',
   b2wait: 'Checking the live catalog…',
   fH: 'How a foreign customer’s USDC becomes a Busan merchant receipt', fWait: 'Waiting',
   c0: 'One line: verify the Devnet transactions and Memo hashes (no install, Node 18+)',
@@ -80,6 +81,10 @@ function readKorean() {
     const key = node.dataset.i18nAria;
     if (!(key in KO)) KO[key] = node.getAttribute('aria-label') ?? '';
   }
+  for (const node of document.querySelectorAll('[data-i18n-title]')) {
+    const key = node.dataset.i18nTitle;
+    if (!(key in KO)) KO[key] = node.getAttribute('title') ?? '';
+  }
 }
 
 export const lang = () => current;
@@ -98,6 +103,10 @@ export function setLanguage(next, remember = true) {
   for (const node of document.querySelectorAll('[data-i18n-aria]')) {
     const value = dict[node.dataset.i18nAria];
     if (value !== undefined) node.setAttribute('aria-label', value);
+  }
+  for (const node of document.querySelectorAll('[data-i18n-title]')) {
+    const value = dict[node.dataset.i18nTitle];
+    if (value !== undefined) node.setAttribute('title', value);
   }
   for (const button of document.querySelectorAll('[data-lang]')) {
     button.setAttribute('aria-pressed', String(button.dataset.lang === current));
