@@ -1,5 +1,5 @@
-// One-click merchant checkout for the public judge site (Busan Blockchain Hackathon,
-// Solana Venture track). Pure module: it runs in the browser tab and in Node tests.
+// One-click merchant checkout for the public demo site (Solana Venture
+// track). Pure module: it runs in the browser tab and in Node tests.
 //
 // A fiat-priced order (KRW or USD) becomes a Solana Pay transfer request for Devnet
 // USDC with a single-use reference and a Memo that commits to the invoice hash:
@@ -29,7 +29,7 @@ const MEMO_PROGRAMS = new Set([MEMO_PROGRAM, 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVD
 
 export type Currency = 'KRW' | 'USD';
 export interface Preset {
-  id: 'busan-cafe' | 'b2b-invoice';
+  id: 'cafe' | 'b2b-invoice';
   title: string;
   merchant: string;
   item: string;
@@ -39,12 +39,12 @@ export interface Preset {
 }
 
 export const PRESETS: Record<Preset['id'], Preset> = {
-  'busan-cafe': {
-    id: 'busan-cafe', title: '부산 해운대 카페 4,500원 정산', merchant: '해운대 데모 카페 (가상 가맹점)',
+  'cafe': {
+    id: 'cafe', title: '카페 4,500원 정산', merchant: '데모 카페 (가상 가맹점)',
     item: '아메리카노 1잔', currency: 'KRW', fiatMinor: 4500,
   },
   'b2b-invoice': {
-    id: 'b2b-invoice', title: 'B2B 프리랜서 인보이스 $120 정산', merchant: '부산 데모 스타트업 (가상 거래처)',
+    id: 'b2b-invoice', title: 'B2B 프리랜서 인보이스 $120 정산', merchant: '데모 스타트업 (가상 거래처)',
     item: '랜딩 페이지 디자인 인보이스', currency: 'USD', fiatMinor: 12000,
   },
 };

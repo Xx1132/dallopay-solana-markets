@@ -1,7 +1,7 @@
-// Trust strip and Busan flow for the judge site.
+// Trust strip and payment flow cards for the judge site.
 // 1. The dallopay.com/api/v1 badge reads /status/dallopay-catalog, which the Worker answers by
 //    asking the production public API server-side (the API refuses browser requests from other origins).
-// 2. The three Busan flow cards follow the one-click checkout through the 'dallo:checkout' events
+// 2. The three payment flow cards follow the one-click checkout through the 'dallo:checkout' events
 //    dashboard.js emits. Every figure comes from the checkout module; nothing is invented here.
 import { formatDisplay } from './amount.js';
 import { L, lang, onLanguage } from './i18n.js';
@@ -41,9 +41,9 @@ async function readCatalog() {
   renderCatalog();
 }
 
-// --- Busan flow cards ---------------------------------------------------------------------------
+// --- Payment flow cards ---------------------------------------------------------------------------
 const STATES = { idle: ['대기', 'Waiting'], active: ['진행 중', 'In progress'], done: ['완료', 'Done'], failed: ['거절', 'Rejected'] };
-const flow = { preset: 'busan-cafe', stages: { pay: 'idle', lock: 'idle', receipt: 'idle' }, facts: {} };
+const flow = { preset: 'cafe', stages: { pay: 'idle', lock: 'idle', receipt: 'idle' }, facts: {} };
 
 function fiatText(preset) {
   const n = preset.currency === 'KRW' ? preset.fiatMinor.toLocaleString('ko-KR') : (preset.fiatMinor / 100).toFixed(2);
@@ -51,7 +51,7 @@ function fiatText(preset) {
 }
 
 function renderFlow() {
-  const list = $('busan-flow');
+  const list = $('pay-flow');
   if (!list) return;
   const preset = PRESETS[flow.preset];
   const krw = preset.currency === 'KRW';
@@ -62,13 +62,13 @@ function renderFlow() {
   list.dataset.flowPreset = flow.preset;
   const cards = {
     pay: {
-      title: krw ? L('외국인 고객 USDC 결제', 'Foreign customer pays in USDC') : L('해외 거래처 USDC 결제', 'Overseas client pays in USDC'),
+      title: krw ? L('고객 USDC 결제', 'Customer pays in USDC') : L('거래처 USDC 결제', 'Client pays in USDC'),
       text: flow.stages.pay === 'done'
         ? L(`서명 ${short(f.signature)} (시뮬레이션) · ${usdc} USDC 전송`, `Signature ${short(f.signature)} (simulated) · ${usdc} USDC sent`)
-        : L(`해외 지갑이 Solana Pay 요청으로 ${usdc} USDC를 보냅니다.`, `An overseas wallet sends ${usdc} USDC through the Solana Pay request.`),
+        : L(`고객 지갑이 Solana Pay 요청으로 ${usdc} USDC를 보냅니다.`, `The payer's wallet sends ${usdc} USDC through the Solana Pay request.`),
     },
     lock: {
-      title: krw ? L('환율 락', 'Rate lock') : L('달러 1:1 락', 'USD 1:1 lock'),
+      title: krw ? L('환율 고정', 'Rate fixed') : L('달러 1:1 고정', 'USD fixed 1:1'),
       text: flow.stages.lock === 'done'
         ? L(`${units} base units 정확히 일치 · Memo의 인보이스 해시 재계산 일치 · ${f.checks}개 항목 통과`,
           `Exactly ${units} base units · invoice hash in the Memo recomputed and matched · ${f.checks} checks passed`)
@@ -79,7 +79,7 @@ function renderFlow() {
             '$1 = 1 USDC is fixed inside the invoice SHA-256, and the amount received is matched to the base unit.'),
     },
     receipt: {
-      title: krw ? L('부산 가맹점 원화 기준 영수증', 'Busan merchant receipt in KRW terms') : L('부산 가맹점 달러 기준 영수증', 'Busan merchant receipt in USD terms'),
+      title: krw ? L('원화 기준 영수증', 'Receipt in KRW terms') : L('달러 기준 영수증', 'Receipt in USD terms'),
       text: flow.stages.receipt === 'done'
         ? L(`${f.receiptNo} · ${fiatText(preset)} = ${usdc} USDC · SHA-256 ${f.receiptHash.slice(0, 12)}…`,
           `${f.receiptNo} · ${fiatText(preset)} = ${usdc} USDC · SHA-256 ${f.receiptHash.slice(0, 12)}…`)
@@ -101,7 +101,7 @@ function renderFlow() {
 document.addEventListener('dallo:checkout', event => {
   const { stage, ...detail } = event.detail ?? {};
   if (stage === 'start') {
-    flow.preset = detail.preset in PRESETS ? detail.preset : 'busan-cafe';
+    flow.preset = detail.preset in PRESETS ? detail.preset : 'cafe';
     flow.stages = { pay: 'active', lock: 'idle', receipt: 'idle' };
     flow.facts = {};
   } else if (stage === 'paid') {

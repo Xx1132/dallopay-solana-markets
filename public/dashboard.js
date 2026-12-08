@@ -291,7 +291,7 @@ function routeHash() {
 }
 window.addEventListener('hashchange', routeHash);
 
-// --- Busan merchant one-click checkout ------------------------------------------------------------
+// --- Merchant one-click checkout ------------------------------------------------------------
 let checkoutBusy = false, currentOrder, measuredMs;
 function setBusy(busy) {
   checkoutBusy = busy;
@@ -358,7 +358,7 @@ function renderMeasure() {
   text('kpi-ms-note', L('방금 8개 항목 검증 실측 (해시 재계산 포함)', 'Measured just now: 8 checks, hash included'));
 }
 
-/** Tell the Busan flow cards (trust.js) which stage the one-click checkout reached. */
+/** Tell the payment flow cards (trust.js) which stage the one-click checkout reached. */
 const emit = (stage, detail = {}) => document.dispatchEvent(new CustomEvent('dallo:checkout', { detail: { stage, ...detail } }));
 
 async function runPreset(id) {
@@ -401,7 +401,7 @@ async function runPreset(id) {
     await pause(200);
     const result = await verifyPayment(order, attack.tx, ledger);
     logVerdict(attack.title(), result);
-    if (result.ok) throw new Error(L('공격 시나리오가 승인되었습니다: ', 'An attack was accepted: ') + attack.title());
+    if (result.ok) throw new Error(L('잘못된 결제가 승인되었습니다: ', 'A faulty payment was accepted: ') + attack.title());
   }
   text('checkout-json', JSON.stringify({ invoice: order.invoice, invoiceHash: order.invoiceHash, memo: order.memo, receipt, receiptHash }, null, 2));
   feedback('checkout-feedback', L(receipt.receiptNo + ' 발급 완료. 정상 결제 1건만 승인되고 중복·금액 불일치·Memo 변조 4건은 자동 거절되었습니다.',
@@ -423,7 +423,7 @@ async function attackTransactions(order, honest, preset) {
 let attackCtx;
 async function attackContext(fresh = false) {
   if (attackCtx && !fresh) return attackCtx;
-  const preset = PRESETS['busan-cafe'];
+  const preset = PRESETS['cafe'];
   const ledger = newLedger();
   const order = await createOrder(preset);
   const honest = simulatePayment(order, { slot: 1 });
@@ -444,7 +444,7 @@ async function runAttack(id) {
   const result = await verifyPayment(ctx.order, attack.tx, ctx.ledger);
   const blocked = !result.ok && result.code === attack.code;
   out.dataset.state = blocked ? 'blocked' : 'failed';
-  out.textContent = result.ok ? L('승인됨 · 차단 실패', 'Accepted · not blocked') : L('차단 · ', 'Blocked · ') + result.code;
+  out.textContent = result.ok ? L('승인됨 · 거절 실패', 'Accepted · not rejected') : L('거절 · ', 'Rejected · ') + result.code;
   out.title = result.ok ? '' : rejectDetail(result);
   row.dataset.state = out.dataset.state;
   return blocked;
@@ -461,8 +461,8 @@ el('attack-all').addEventListener('click', () => guarded('attack-feedback', asyn
   for (const row of document.querySelectorAll('[data-attack] .verdict')) { row.textContent = ''; row.dataset.state = ''; }
   let blocked = 0;
   for (const row of document.querySelectorAll('[data-attack]')) if (await runAttack(row.dataset.attack)) blocked++;
-  feedback('attack-feedback', L('공격 ' + blocked + '/4 차단. 정상 결제 1건만 정산되었고, 공격 트랜잭션은 영수증을 받지 못했습니다.',
-    blocked + ' of 4 attacks blocked. Only the honest payment settled; no attack transaction received a receipt.'), blocked !== 4);
+  feedback('attack-feedback', L('잘못된 결제 ' + blocked + '/4 거절. 정상 결제 1건만 정산되었고, 나머지 거래는 영수증을 받지 못했습니다.',
+    blocked + ' of 4 faulty payments rejected. Only the honest payment settled; the others received no receipt.'), blocked !== 4);
 }));
 
 // --- Real Devnet re-check ----------------------------------------------------------------------------
@@ -550,7 +550,7 @@ el('hero-cta').addEventListener('click', () => {
   selectTab('checkout');
   history.replaceState(null, '', '#checkout');
   bringDemo();
-  guarded('checkout-feedback', () => runPreset('busan-cafe'));
+  guarded('checkout-feedback', () => runPreset('cafe'));
 });
 
 // --- Copy buttons ------------------------------------------------------------------------------------

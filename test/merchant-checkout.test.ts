@@ -19,7 +19,7 @@ test('KRW and USD presets convert to exact USDC base units', () => {
 });
 
 test('an order commits its invoice hash in the Memo and the Solana Pay URL', async () => {
-  const order = await createOrder(PRESETS['busan-cafe'], new Date('2026-12-09T09:00:00Z'));
+  const order = await createOrder(PRESETS['cafe'], new Date('2026-12-09T09:00:00Z'));
   assert.match(order.orderNo, /^DP-20261209-[0-9A-F]{4}$/);
   assert.equal(order.invoiceHash, await sha256Hex(canonicalJson(order.invoice)));
   assert.equal(order.memo, checkoutMemo(order.orderNo, order.invoiceHash));
@@ -62,7 +62,7 @@ test('one-click flow: exact payment issues a receipt; replay, second payment, 1-
 });
 
 test('wrong reference, recipient, mint, failed execution and missing Memo are rejected before a receipt', async () => {
-  const order = await createOrder(PRESETS['busan-cafe']);
+  const order = await createOrder(PRESETS['cafe']);
   const code = async (tx: ParsedTx) => { const v = await verifyPayment(order, tx); return v.ok ? 'ok' : v.code; };
   assert.equal(await code(simulatePayment(order, { reference: null })), 'reference_mismatch');
   assert.equal(await code(simulatePayment(order, { recipient: 'SomeoneElse111111111111111111111111111111111' })), 'recipient_mismatch');
@@ -79,7 +79,7 @@ test('wrong reference, recipient, mint, failed execution and missing Memo are re
 });
 
 test('a Token-2022 USDC transfer passes the same checks', async () => {
-  const order = await createOrder(PRESETS['busan-cafe']);
+  const order = await createOrder(PRESETS['cafe']);
   const verdict = await verifyPayment(order, simulatePayment(order, { tokenProgram: TOKEN_2022_PROGRAM }));
   assert.equal(verdict.ok, true);
   assert.equal(verdict.ok && verdict.tokenProgram, TOKEN_2022_PROGRAM);
@@ -125,7 +125,7 @@ test('real Devnet transactions: the 0.10 USDC payment is accepted and the 0.05 U
 });
 
 test('a reference that is not yet on Devnet stays pending', async () => {
-  const order = await createOrder(PRESETS['busan-cafe']);
+  const order = await createOrder(PRESETS['cafe']);
   const result = await checkReferenceOnChain(order, async () => []);
   assert.equal(result.state, 'pending');
 });

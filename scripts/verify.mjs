@@ -24,9 +24,9 @@ const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const MEMO_PROGRAMS = new Set(['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']);
 const RPCS = ['https://api.devnet.solana.com', 'https://solana-devnet.gateway.tatum.io'];
 
-/** Public sample of a Busan cafe order. Same schema as src/merchant-checkout.ts createOrder(). Not on chain. */
+/** Public sample of a cafe order. Same schema as src/merchant-checkout.ts createOrder(). Not on chain. */
 export const SAMPLE_INVOICE = Object.freeze({
-  schema: 'dallopay.checkout-invoice/v1', orderNo: 'DP-20261208-B5AN', merchant: '\ud574\uc6b4\ub300 \ub370\ubaa8 \uce74\ud398 (\uac00\uc0c1 \uac00\ub9f9\uc810)',
+  schema: 'dallopay.checkout-invoice/v1', orderNo: 'DP-20261208-B5AN', merchant: '\ub370\ubaa8 \uce74\ud398 (\uac00\uc0c1 \uac00\ub9f9\uc810)',
   merchantWallet: '7JKGkKEMw2F5Sf967Ddnd91CGrxFJ2HDEeDXeXud8VW4', item: '\uc544\uba54\ub9ac\uce74\ub178 1\uc794', fiatCurrency: 'KRW', fiatMinor: 4500,
   krwPerUsdc: 1400, mint: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU', amountUnits: '3214286',
   reference: 'ErXnxivWjHNcQBSqUkXaKg6BrqCNvKToNJvNLjVZshin', cluster: 'devnet', createdAt: '2026-12-08T00:00:00.000Z',

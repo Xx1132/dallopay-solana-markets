@@ -398,9 +398,9 @@ select option { background:#0a264a; }
 #catalog-badge[data-state=down] .pulse { background:var(--dp-warn); }
 @keyframes dp-pulse { 70% { box-shadow:0 0 0 7px rgba(52,211,153,0); } 100% { box-shadow:0 0 0 0 rgba(52,211,153,0); } }
 
-/* ---------- Busan flow (checkout tab) ---------- */
-.busan-flow { margin-top:24px; }
-.busan-flow h4 { font-size:15px; font-weight:700; color:var(--muted); margin:0 0 12px; }
+/* ---------- Payment flow (checkout tab) ---------- */
+.pay-flow { margin-top:24px; }
+.pay-flow h4 { font-size:15px; font-weight:700; color:var(--muted); margin:0 0 12px; }
 .flow { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; counter-reset:none; }
 .flow li {
   position:relative; display:grid; grid-template-columns:44px minmax(0,1fr); gap:14px; align-items:start;
@@ -425,24 +425,12 @@ select option { background:#0a264a; }
 .flow li[data-state=failed] { border-color:rgba(251,191,36,.4); }
 .flow li[data-state=failed] .flow-state { background:rgba(251,191,36,.14); color:var(--dp-warn); }
 
-/* ---------- Terminal self-check (above the footer) ---------- */
-.selfcheck {
-  margin-top:64px; display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr); gap:32px; align-items:center;
-  padding:32px; border-radius:24px; background:var(--dp-block); border:1px solid var(--line);
-  box-shadow:var(--dp-glass-edge); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
-}
-.selfcheck h2 { font-size:clamp(24px,2.4vw,32px); letter-spacing:-.03em; margin:0 0 12px; }
-.selfcheck-copy p { color:var(--muted); font-size:15px; line-height:1.65; }
-.selfcheck-box { min-width:0; padding:18px; border-radius:16px; background:rgba(3,9,21,.45); border:1px solid var(--line); }
-.selfcheck-box pre { margin-top:10px; white-space:pre-wrap; word-break:break-all; }
-.selfcheck-box .small-note { margin-top:10px; }
 .commands li.cmd-lead { border-color:rgba(52,211,153,.35); }
 
 /* ---------- Responsive ---------- */
 @media (max-width:1000px) {
   .flow { grid-template-columns:1fr; }
   .flow li+li::before { left:39px; top:-12px; width:1px; height:12px; }
-  .selfcheck { grid-template-columns:1fr; gap:20px; }
   .hero { grid-template-columns:1fr; gap:36px; padding-top:48px; }
   .kpis { grid-template-columns:1fr 1fr; }
   .kpis>div:nth-child(3) { border-left:0; }
@@ -474,7 +462,6 @@ select option { background:#0a264a; }
   .block { padding:20px; border-radius:20px; }
   .tx-row { grid-template-columns:1fr auto; }
   .tx-row a,.tx-row small { grid-column:1/-1; }
-  .selfcheck { padding:22px 18px; border-radius:20px; }
   .trust-badge { font-size:12px; }
 }
 @media (max-width:480px) {
@@ -490,4 +477,3 @@ select option { background:#0a264a; }
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
   .bar { background:var(--dp-glass-sheet-solid); }
 }
-.selfcheck .cmd-head strong::before { content:none; }
