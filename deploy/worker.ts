@@ -52,7 +52,8 @@ export async function readCatalog(fetchImpl: typeof fetch, now = () => Date.now(
   try {
     const response = await fetchImpl(CATALOG_SOURCE, {
       headers: { Accept: "application/json", "User-Agent": "dallopay-solana-judge/1 (catalog status)" },
-      redirect: "error", signal: AbortSignal.timeout(4000),
+      // Workers accept only "follow" or "manual"; "manual" keeps a redirect from counting as an answer.
+      redirect: "manual", signal: AbortSignal.timeout(4000),
     });
     base.httpStatus = response.status;
     base.latencyMs = now() - started;

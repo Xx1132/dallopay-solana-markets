@@ -38,8 +38,10 @@ test("judge origin rejects every write method even on a published asset", async 
 
 test("catalog status reads dallopay.com/api/v1 on the server and returns counts only", async () => {
   const calls: string[] = [];
-  const upstream = (async (input: RequestInfo | URL) => {
+  const upstream = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(String(input));
+    // Cloudflare Workers throw on redirect "error"; only "follow" and "manual" are accepted.
+    assert.equal(init?.redirect, "manual");
     return new Response(JSON.stringify({ apiVersion: "1", secret: "do-not-echo", data: { networks: [
       { id: "base", assets: [{ available: true }, { available: false }] }, { id: "solana", assets: [{ available: true }] },
     ] } }), { headers: { "Content-Type": "application/json" } });
