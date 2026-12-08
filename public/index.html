@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="./field.css">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./dashboard.js"></script>
+  <script type="module" src="./trust.js"></script>
 </head>
 <body>
 <header class="bar"><div class="wrap bar-inner">
@@ -28,6 +29,10 @@
 <main id="top">
 <section class="hero wrap" aria-labelledby="hero-heading">
   <div class="hero-copy">
+    <ul class="trust-badges" aria-label="운영 상태" data-i18n-aria="trustAria">
+      <li class="trust-badge"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span data-i18n="b1">대한민국 금융규제 샌드박스 컨설팅 완료(#1182)</span></li>
+      <li class="trust-badge" id="catalog-badge" data-state="pending"><span class="pulse" aria-hidden="true"></span><a href="https://dallopay.com/api/v1/networks" target="_blank" rel="noopener"><code>dallopay.com/api/v1</code></a><span id="catalog-state" role="status" data-i18n="b2wait">실시간 카탈로그 확인 중…</span></li>
+    </ul>
     <h1 id="hero-heading"><span data-i18n="h1a">AI 에이전트가 결제해도</span><br><span data-i18n="h1b">안전한 부산 결제 레일</span></h1>
     <ul class="story">
       <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12M9 21v-6h6v6M4 21h16"/></svg><p><strong data-i18n="s1t">BIFC 금융중심지 · B2B 정산</strong> <span data-i18n="s1">인보이스를 Devnet USDC로 받고, 체인에서 직접 검증한 뒤에만 영수증을 발급합니다.</span></p></li>
@@ -82,6 +87,17 @@
         <button class="preset" type="button" data-preset="busan-cafe"><span class="preset-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h11v5a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V8Zm11 1h2a2.5 2.5 0 0 1 0 5h-2.3M8 3v2m3-2v2m3-2v2M4 21h14"/></svg></span><strong data-i18n="pre1">해운대 카페 4,500원</strong><small>KRW → 3.214286 USDC</small></button>
         <button class="preset" type="button" data-preset="b2b-invoice"><span class="preset-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7V3Zm7 0v4h4M10 12h5m-5 4h5"/></svg></span><strong data-i18n="pre2">B2B 인보이스 $120</strong><small>USD → 120.00 USDC</small></button>
       </div>
+      <section class="busan-flow" aria-labelledby="flow-heading">
+        <h4 id="flow-heading" data-i18n="fH">외국인 고객의 USDC가 부산 가맹점 영수증이 되기까지</h4>
+        <ol class="flow" id="busan-flow" data-flow-preset="busan-cafe">
+          <li data-stage="pay" data-state="idle"><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9M12 3c-2.6 2.6-3.8 5.6-3.8 9s1.2 6.4 3.8 9"/></svg></span>
+            <div><b>1</b><strong id="flow-pay-t">외국인 고객 USDC 결제</strong><p id="flow-pay">해외 지갑이 Solana Pay 요청으로 3.214286 USDC를 보냅니다.</p><small id="flow-pay-s" class="flow-state" data-i18n="fWait">대기</small></div></li>
+          <li data-stage="lock" data-state="idle"><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2"/></svg></span>
+            <div><b>2</b><strong id="flow-lock-t">환율 락</strong><p id="flow-lock">1 USDC = 1,400원을 인보이스 SHA-256에 고정하고, 받은 금액을 base unit까지 대조합니다.</p><small id="flow-lock-s" class="flow-state" data-i18n="fWait">대기</small></div></li>
+          <li data-stage="receipt" data-state="idle"><span class="flow-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-2-1.5L14 21l-2-1.5L10 21l-2-1.5L6 21V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span>
+            <div><b>3</b><strong id="flow-receipt-t">부산 가맹점 원화 기준 영수증</strong><p id="flow-receipt">₩4,500 주문 금액을 기준으로 영수증을 발급합니다. 가맹점이 받는 것은 USDC입니다.</p><small id="flow-receipt-s" class="flow-state" data-i18n="fWait">대기</small></div></li>
+        </ol>
+      </section>
       <div id="checkout-result" hidden>
         <ol id="checkout-steps" class="steps"></ol>
         <div class="checkout-grid">
@@ -138,12 +154,14 @@
     <div class="panel-intro"><h3 data-i18n="p4h">10초 안에 직접 확인하세요</h3>
       <p data-i18n="p4p">이 페이지를 믿을 필요가 없습니다. 아래 명령은 이 데모와 Solana Devnet을 직접 읽습니다.</p></div>
     <ol class="commands">
+      <li class="cmd-lead"><div class="cmd-head"><strong data-i18n="c0">한 줄로 Devnet 거래와 Memo 해시 검증 (설치 없음, Node 18+)</strong><button type="button" class="copy" data-copy="cmd-0" data-i18n="copy">복사</button></div>
+        <pre id="cmd-0">curl -s https://raw.githubusercontent.com/Xx1132/dallopay-solana-markets/main/scripts/verify.mjs | node --input-type=module -</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>✓ settlement payout + fee</code> <code>PASS · all checks passed</code></p></li>
       <li><div class="cmd-head"><strong data-i18n="c1">라이브 데모가 살아 있는지</strong><button type="button" class="copy" data-copy="cmd-1" data-i18n="copy">복사</button></div>
         <pre id="cmd-1">curl -sI https://dallopay-solana-markets.nanna5934.workers.dev/ | head -n 1</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>HTTP/1.1 200 OK</code></p></li>
       <li><div class="cmd-head"><strong data-i18n="c2">승인된 0.10 USDC 결제를 Devnet에서 직접 읽기</strong><button type="button" class="copy" data-copy="cmd-2" data-i18n="copy">복사</button></div>
         <pre id="cmd-2">curl -s https://api.devnet.solana.com -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["Jij1o6YKqcPyc7Q2SvAw5ZT8GiybQed3joFLwzaGLJzTJwcqUAnXsFr5HckxJevGTwgzEeeoxC9EukGR4C9FAVZ",{"encoding":"jsonParsed","maxSupportedTransactionVersion":0,"commitment":"finalized"}]}' | grep -o 'DalloPay:DP-20261130-2625\|"err":null'</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>"err":null</code> <code>DalloPay:DP-20261130-2625</code></p></li>
       <li><div class="cmd-head"><strong data-i18n="c3">검증 규칙 테스트 전체 실행</strong><button type="button" class="copy" data-copy="cmd-3" data-i18n="copy">복사</button></div>
-        <pre id="cmd-3">git clone https://github.com/Xx1132/dallopay-solana-markets && cd dallopay-solana-markets && npm ci && npm test</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>pass 78 · fail 0</code></p></li>
+        <pre id="cmd-3">git clone https://github.com/Xx1132/dallopay-solana-markets && cd dallopay-solana-markets && npm ci && npm test</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>pass 84 · fail 0</code></p></li>
       <li><div class="cmd-head"><strong data-i18n="c4">공개된 Devnet 정산 영수증 재검증</strong><button type="button" class="copy" data-copy="cmd-4" data-i18n="copy">복사</button></div>
         <pre id="cmd-4">npm run devnet:verify</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>"receiptId": "RC-20261206-21104731E07C6019"</code> <code>"verified": true</code></p></li>
     </ol>
@@ -210,6 +228,18 @@
       <div id="audit-detail" hidden><h5 data-i18n="rh">재계산한 계획 SHA-256</h5><code id="audit-hash" class="hash"></code><h5 data-i18n="om">관측한 정산 Memo</h5><code id="audit-memo" class="hash"></code></div>
     </section>
   </section>
+</section>
+<section class="wrap selfcheck" id="selfcheck" aria-labelledby="selfcheck-heading">
+  <div class="selfcheck-copy">
+    <h2 id="selfcheck-heading" data-i18n="scH">10초 터미널 자가 검증</h2>
+    <p data-i18n="scP">이 페이지를 믿지 않아도 됩니다. 한 줄을 터미널에 붙여 넣으면 심사위원 PC가 Solana Devnet에서 정산 거래 4건을 직접 읽고, DPSR1 Memo의 SHA-256을 공개 영수증에서 재계산해 대조하며, DPAY1 Memo 해시 규칙도 다시 계산합니다. 지갑·키·설치가 필요 없습니다.</p>
+  </div>
+  <div class="selfcheck-box">
+    <div class="cmd-head"><strong>Terminal · Node 18+</strong><button type="button" class="copy" data-copy="cmd-selfcheck" data-i18n="copy">복사</button></div>
+    <pre id="cmd-selfcheck">curl -s https://raw.githubusercontent.com/Xx1132/dallopay-solana-markets/main/scripts/verify.mjs | node --input-type=module -</pre>
+    <p class="expect"><span data-i18n="expect">기대 결과</span> <code>✓ RPC genesis hash is Solana Devnet</code> <code>✓ settlement payout + fee</code> <code>PASS · all checks passed</code></p>
+    <p class="small-note" data-i18n="scN">읽기 전용: getGenesisHash와 getTransaction만 호출합니다. DPAY1 항목은 공개 샘플 인보이스의 해시 재계산이며, Devnet에 기록된 DPAY1 결제는 아직 없습니다. 직접 결제한 거래는 --dpay1 &lt;서명&gt; --invoice &lt;파일&gt;로 검증합니다.</p>
+  </div>
 </section>
 </main>
 

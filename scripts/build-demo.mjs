@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const out = join(root, 'dist-demo');
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
-for (const asset of ['index.html', 'field.css', 'styles.css', 'dashboard.js', 'i18n.js', 'dallopay-icon.svg',
+for (const asset of ['index.html', 'field.css', 'styles.css', 'dashboard.js', 'trust.js', 'i18n.js', 'dallopay-icon.svg',
   'judge/devnet-audit.js', 'fonts/dallopay-sans.woff2', 'fonts/LICENSE.txt']) {
   await cp(join(root, 'public', asset), join(out, asset));
 }

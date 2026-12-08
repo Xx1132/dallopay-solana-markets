@@ -358,11 +358,15 @@ function renderMeasure() {
   text('kpi-ms-note', L('방금 8개 항목 검증 실측 (해시 재계산 포함)', 'Measured just now: 8 checks, hash included'));
 }
 
+/** Tell the Busan flow cards (trust.js) which stage the one-click checkout reached. */
+const emit = (stage, detail = {}) => document.dispatchEvent(new CustomEvent('dallo:checkout', { detail: { stage, ...detail } }));
+
 async function runPreset(id) {
   const preset = PRESETS[id];
   resetCheckout();
   const ledger = newLedger();
   const order = currentOrder = await createOrder(preset);
+  emit('start', { preset: id, order });
   const fx = preset.currency === 'KRW'
     ? formatFiat('KRW', preset.fiatMinor) + ' ÷ ' + DEMO_KRW_PER_USDC.toLocaleString('ko-KR') + L('원/USDC (고정 데모 환율)', ' KRW/USDC (fixed demo rate)')
     : formatFiat('USD', preset.fiatMinor) + ' → USDC 1:1';
@@ -372,6 +376,7 @@ async function runPreset(id) {
   text('pay-url', order.payUrl);
   await pause(300);
   const honest = simulatePayment(order, { slot: 1 });
+  emit('paid', { signature: honest.transaction.signatures[0] });
   step('checkout-steps', L('지갑 결제 (시뮬레이션)', 'Wallet payment (simulated)'), 'Memo + USDC transferChecked · ' + L('서명 ', 'signature ') + shortKey(honest.transaction.signatures[0]));
   await pause(300);
   const started = performance.now();
@@ -383,8 +388,10 @@ async function runPreset(id) {
     : rejectDetail(verdict), verdict.ok ? 'done' : 'failed');
   logVerdict(L('정상 결제 · ', 'Honest payment · ') + display(order.amountUnits) + ' USDC', verdict);
   if (!verdict.ok) throw new Error(L('정상 결제가 거절되었습니다: ', 'The honest payment was rejected: ') + rejectDetail(verdict));
+  emit('verified', { checks: verdict.checks.length });
   await pause(300);
   const { receipt, receiptHash } = await settle(order, verdict, ledger, 'simulated');
+  emit('receipt', { receipt, receiptHash });
   step('checkout-steps', L('결제 완료 · 영수증 발급', 'Paid · receipt issued'), receipt.receiptNo + ' · SHA-256 ' + receiptHash.slice(0, 16) + '…');
   renderReceipt(receipt, receiptHash, L('시뮬레이션 서명은 체인에 없으므로 거래 Explorer 링크를 만들지 않습니다. 민트와 가맹점 지갑은 실제 Devnet 주소입니다.',
     'A simulated signature is not on chain, so it gets no transaction link. The mint and merchant wallet are real Devnet addresses.'));
@@ -528,7 +535,10 @@ async function guarded(feedbackId, action) {
   if (checkoutBusy) return;
   setBusy(true);
   try { await action(); }
-  catch (error) { feedback(feedbackId, (error?.message ?? String(error)) + L(' 다시 시도하세요.', ' Please try again.'), true); }
+  catch (error) {
+    emit('error');
+    feedback(feedbackId, (error?.message ?? String(error)) + L(' 다시 시도하세요.', ' Please try again.'), true);
+  }
   finally { setBusy(false); }
 }
 for (const button of document.querySelectorAll('[data-preset]')) {

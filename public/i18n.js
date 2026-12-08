@@ -2,6 +2,14 @@
 // The Korean is read from the page once, so the two cannot drift by a missed copy.
 const EN = {
   source: 'Source code',
+  trustAria: 'Operating status',
+  b1: 'Korea financial regulatory sandbox consulting completed (#1182)',
+  b2wait: 'Checking the live catalog…',
+  fH: 'How a foreign customer’s USDC becomes a Busan merchant receipt', fWait: 'Waiting',
+  c0: 'One line: verify the Devnet transactions and Memo hashes (no install, Node 18+)',
+  scH: '10-second terminal self-check',
+  scP: 'You do not have to trust this page. Paste one line into a terminal and your own machine reads the four settlement transactions from Solana Devnet, recomputes the DPSR1 Memo SHA-256 from the published receipt and compares them, and recomputes the DPAY1 Memo hash rule. No wallet, key or install.',
+  scN: 'Read-only: it calls only getGenesisHash and getTransaction. The DPAY1 line recomputes the hash of a public sample invoice; no DPAY1 payment is recorded on Devnet yet. Check one you paid yourself with --dpay1 <signature> --invoice <file>.',
   h1a: 'A Busan payment rail', h1b: 'safe for AI agents to pay',
   s1t: 'BIFC financial hub · B2B settlement', s1: 'Invoices are paid in Devnet USDC and a receipt is issued only after the chain itself is checked.',
   s2t: 'Haeundae tourism · KRW prices', s2: 'A ₩4,500 café price becomes a Solana Pay request, matched down to one base unit.',

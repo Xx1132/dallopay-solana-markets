@@ -6,6 +6,31 @@
 > **해운대 관광 가맹점의 원화 결제** — 카페 4,500원 가격 그대로 Solana Pay 요청을 만들고, base unit 하나까지 맞춰 받습니다.
 > **AI 에이전트를 위한 안전 결제 레일** — 리플레이, 이중 결제, 금액 부족, Memo 변조를 규칙으로 자동 거절합니다.
 
+**대한민국 금융규제 샌드박스 컨설팅 완료(#1182)** · **운영 서비스 [dallopay.com](https://dallopay.com) 공개 API(`/api/v1`) 실시간 카탈로그 연동** — 라이브 데모 맨 위 배지가 페이지를 열 때마다 `https://dallopay.com/api/v1/networks`의 응답(네트워크·자산 수, 확인 시각)을 Worker를 거쳐 읽어 보여 줍니다.
+
+### 10초 터미널 자가 검증
+
+설치·지갑·키 없이 Node 18+만 있으면 됩니다. 심사위원 PC가 Solana Devnet에서 정산 거래 4건을 직접 읽고, `DPSR1` Memo의 SHA-256을 공개 영수증에서 재계산해 대조하며, `DPAY1` Memo 해시 규칙을 다시 계산합니다.
+
+```sh
+curl -s https://raw.githubusercontent.com/Xx1132/dallopay-solana-markets/main/scripts/verify.mjs | node --input-type=module -
+```
+
+```text
+1) Published receipt → plan SHA-256
+  ✓ Recomputed sha256(canonical plan) = pinned hash
+2) Finalized Devnet transactions
+  ✓ RPC genesis hash is Solana Devnet
+  ✓ deposit    bet 2D090C    3P5FidfciY…   (×3)
+  ✓ settlement payout + fee  22KW3t7eM1…   Memo "DPSR1 RC-20261206-21104731E07C6019 1/1 sha256:0d3d4d…"
+3) DPAY1 checkout Memo hash
+  ✓ Sample invoice → DPAY1 Memo recomputed
+  ✓ Changing 4,500 → 4,501 KRW breaks the hash (memo_hash_mismatch)
+PASS · all checks passed in 0.6s
+```
+
+읽기 전용입니다(`getGenesisHash`·`getTransaction`만 호출, 공식 Devnet RPC → Tatum 순서, 각 노드의 genesis hash 확인). `DPAY1` 항목은 공개 샘플 인보이스의 해시 재계산이고, **Devnet에 기록된 DPAY1 결제는 아직 없습니다.** 직접 결제한 거래는 `node scripts/verify.mjs --dpay1 <서명> --invoice <인보이스 JSON 파일 또는 URL>`로 같은 규칙(Memo 해시·reference·가맹점·금액)을 검증합니다. 검증 규칙은 `test/verify-script.test.ts`가 레일 코드와 같게 고정합니다.
+
 [![라이브 데모 첫 화면: 히어로, 핵심 지표 4칸, 부산 원클릭 결제 테스트 버튼](docs/screenshots/hero-ko.jpg)](https://dallopay-solana-markets.nanna5934.workers.dev/)
 
 | Devnet 실결제 검증 | 공격 자동 차단 | 토큰 프로그램 | Memo 해시 검증 |
@@ -19,16 +44,17 @@
 **1분 데모** — [라이브 데모](https://dallopay-solana-markets.nanna5934.workers.dev/)의 네 탭
 
 1. **★ 부산 원클릭 결제 테스트**(히어로 버튼) 또는 탭 **① 원클릭 부산 결제**의 **[해운대 카페 4,500원]**을 누릅니다. 약 2초 안에 다음 5단계가 끝납니다.
-   견적(4,500원 → 3.214286 USDC) → Solana Pay 요청(reference·Memo) → 지갑 결제(시뮬레이션) → 8개 항목 검증 → 영수증 발급(SHA-256). 오른쪽 **자동 검증 로그**에서 같은 주문에 대한 공격 4건이 자동으로 거절됩니다. **[B2B 인보이스 $120]**도 같은 흐름입니다(USD → USDC 1:1).
+   견적(4,500원 → 3.214286 USDC) → Solana Pay 요청(reference·Memo) → 지갑 결제(시뮬레이션) → 8개 항목 검증 → 영수증 발급(SHA-256). 오른쪽 **자동 검증 로그**에서 같은 주문에 대한 공격 4건이 자동으로 거절됩니다. **[B2B 인보이스 $120]**도 같은 흐름입니다(USD → USDC 1:1). 프리셋 버튼 아래 3단계 카드가 **외국인 고객 USDC 결제 → 환율 락(1 USDC = 1,400원을 인보이스 해시에 고정, base unit 대조) → 부산 가맹점 원화 기준 영수증**을 결제 진행에 맞춰 채웁니다. 가맹점이 받는 것은 USDC이고, 영수증은 원화(또는 달러) 주문 금액을 기준으로 남깁니다.
 2. 탭 **② 4종 공격 차단**에서 공격을 하나씩 또는 **[4종 모두 실행]**으로 보냅니다.
    `duplicate_signature`(같은 서명 재제출) · `already_paid`(두 번째 송금) · `amount_mismatch`(1 base unit 부족) · `memo_hash_mismatch`(인보이스 금액을 바꾼 Memo)
 3. 탭 **③ Devnet 온체인 재검증**에서 **[Devnet RPC로 재검증]**을 누릅니다. 브라우저가 Solana Devnet RPC에서 genesis hash를 확인한 뒤 `getSignaturesForAddress(reference)` → `getTransaction(finalized)`로 실제 거래를 다시 읽습니다. 0.10 USDC 정상 결제는 **승인**되고, 0.05 USDC 부족 결제는 **`amount_mismatch` 거절**됩니다. 두 거래 모두 Solana Explorer 링크가 있습니다.
 4. 탭 **④ 10초 자가 검증**의 명령을 복사해 직접 실행합니다(이 페이지를 믿지 않아도 되는 확인).
 
 ```sh
+curl -s https://raw.githubusercontent.com/Xx1132/dallopay-solana-markets/main/scripts/verify.mjs | node --input-type=module -   # PASS · all checks passed
 curl -sI https://dallopay-solana-markets.nanna5934.workers.dev/ | head -n 1   # HTTP/1.1 200 OK
 curl -s https://api.devnet.solana.com -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["Jij1o6YKqcPyc7Q2SvAw5ZT8GiybQed3joFLwzaGLJzTJwcqUAnXsFr5HckxJevGTwgzEeeoxC9EukGR4C9FAVZ",{"encoding":"jsonParsed","maxSupportedTransactionVersion":0,"commitment":"finalized"}]}' | grep -o 'DalloPay:DP-20261130-2625\|"err":null'
-npm ci && npm test            # pass 78 · fail 0
+npm ci && npm test            # pass 84 · fail 0
 npm run devnet:verify         # "verified": true
 ```
 
