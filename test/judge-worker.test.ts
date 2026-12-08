@@ -36,6 +36,32 @@ test("judge origin rejects every write method even on a published asset", async 
   }
 });
 
+test("catalog status reads dallopay.com/api/v1 on the server and returns counts only", async () => {
+  const calls: string[] = [];
+  const upstream = (async (input: RequestInfo | URL) => {
+    calls.push(String(input));
+    return new Response(JSON.stringify({ apiVersion: "1", secret: "do-not-echo", data: { networks: [
+      { id: "base", assets: [{ available: true }, { available: false }] }, { id: "solana", assets: [{ available: true }] },
+    ] } }), { headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+  const live = createJudgeWorker(index, { fetchImpl: upstream });
+  const first = await (await live.fetch(new Request(origin + "/status/dallopay-catalog"))).json();
+  await live.fetch(new Request(origin + "/status/dallopay-catalog"));
+  assert.deepEqual(calls, ["https://dallopay.com/api/v1/networks"]);
+  assert.equal(first.ok, true);
+  assert.equal(first.networks, 2);
+  assert.equal(first.assets, 3);
+  assert.equal(first.availableAssets, 2);
+  assert.equal(JSON.stringify(first).includes("do-not-echo"), false);
+
+  const down = createJudgeWorker(index, { fetchImpl: (async () => new Response("{}", { status: 403 })) as typeof fetch });
+  const refused = await (await down.fetch(new Request(origin + "/status/dallopay-catalog"))).json();
+  assert.equal(refused.ok, false);
+  assert.equal(refused.httpStatus, 403);
+  const thrown = createJudgeWorker(index, { fetchImpl: (async () => { throw new Error("offline"); }) as typeof fetch });
+  assert.equal((await (await thrown.fetch(new Request(origin + "/status/dallopay-catalog"))).json()).ok, false);
+});
+
 test("browser connections limited to published assets and two fixed Devnet providers", async () => {
   const response = await worker.fetch(new Request(origin));
   const csp = response.headers.get("Content-Security-Policy")!;
