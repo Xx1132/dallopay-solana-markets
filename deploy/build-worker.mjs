@@ -8,8 +8,10 @@ const output = "dist/server";
 const mime = {
   ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
   ".css": "text/css", ".svg": "image/svg+xml", ".json": "application/json",
-  ".txt": "text/plain",
+  ".txt": "text/plain", ".woff2": "font/woff2",
 };
+// Binary files travel as base64 and are decoded once by the Worker.
+const binary = new Set([".woff2"]);
 const assets = {};
 async function collect(dir, prefix = "") {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -22,7 +24,9 @@ async function collect(dir, prefix = "") {
     }
     const type = mime[extname(entry.name)];
     if (!entry.isFile() || !type) throw new Error("Unsupported public file: " + route);
-    assets[route] = { mime: type + "; charset=utf-8", text: await readFile(file, "utf8") };
+    assets[route] = binary.has(extname(entry.name))
+      ? { mime: type, base64: (await readFile(file)).toString("base64") }
+      : { mime: type + "; charset=utf-8", text: await readFile(file, "utf8") };
   }
 }
 await collect(input);

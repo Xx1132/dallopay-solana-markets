@@ -1,18 +1,46 @@
-# DalloPay Prediction Settlement Rail
+# DalloPay · 부산 AI 에이전트 안전 결제 레일
+
+**라이브 데모: https://dallopay-solana-markets.nanna5934.workers.dev/** (설치·지갑·토큰 불필요 · 한국어/English 전환)
+
+> **부산 BIFC 금융중심지의 B2B 정산** — 인보이스를 Devnet USDC로 받고, 체인에서 직접 검증한 뒤에만 영수증을 발급합니다.
+> **해운대 관광 가맹점의 원화 결제** — 카페 4,500원 가격 그대로 Solana Pay 요청을 만들고, base unit 하나까지 맞춰 받습니다.
+> **AI 에이전트를 위한 안전 결제 레일** — 리플레이, 이중 결제, 금액 부족, Memo 변조를 규칙으로 자동 거절합니다.
+
+[![라이브 데모 첫 화면: 히어로, 핵심 지표 4칸, 부산 원클릭 결제 테스트 버튼](docs/screenshots/hero-ko.jpg)](https://dallopay-solana-markets.nanna5934.workers.dev/)
+
+| Devnet 실결제 검증 | 공격 자동 차단 | 토큰 프로그램 | Memo 해시 검증 |
+| --- | --- | --- | --- |
+| **2건** (승인 1 · 거절 1, RPC에서 다시 읽음) | **4종** (리플레이 · 이중 결제 · 금액 · Memo) | **SPL Token · Token-2022** | **1초 미만** (브라우저 실측 약 1 ms) |
 
 ## 한국어 요약 · 부산 BIFC 데모데이 1분 실행 가이드
 
 **부산 블록체인 해커톤 2026 · Solana Venture Track.** 달로페이는 부산 로컬 가맹점과 B2B 거래처가 원화·달러 가격 그대로 **Solana Devnet USDC**로 결제받고, 결제를 **온체인에서 직접 검증한 뒤에만** 영수증을 발급하는 정산 레일입니다. 결제마다 Solana Pay `reference`가 붙고, Memo에는 인보이스의 SHA-256 해시가 기록됩니다. 중복 결제, 금액 불일치, Memo 변조는 자동으로 거절됩니다.
 
-**1분 데모 (설치·지갑·토큰 불필요)**
+**1분 데모** — [라이브 데모](https://dallopay-solana-markets.nanna5934.workers.dev/)의 네 탭
 
-1. **[라이브 데모](https://dallopay-solana-markets.nanna5934.workers.dev/)**를 엽니다. 맨 위에 **부산 가맹점 원클릭 결제 데모**가 있습니다.
-2. **[부산 해운대 카페 4,500원 정산]**을 누릅니다. 약 2초 안에 다음 5단계가 끝납니다.
-   견적(4,500원 → 3.214286 USDC) → Solana Pay 요청(reference·Memo) → 지갑 결제(시뮬레이션) → 8개 항목 검증 → 영수증 발급(SHA-256)
-3. 오른쪽 **자동 검증 로그**에서 같은 주문에 대한 공격 4건이 자동으로 거절되는 것을 확인합니다.
+1. **★ 부산 원클릭 결제 테스트**(히어로 버튼) 또는 탭 **① 원클릭 부산 결제**의 **[해운대 카페 4,500원]**을 누릅니다. 약 2초 안에 다음 5단계가 끝납니다.
+   견적(4,500원 → 3.214286 USDC) → Solana Pay 요청(reference·Memo) → 지갑 결제(시뮬레이션) → 8개 항목 검증 → 영수증 발급(SHA-256). 오른쪽 **자동 검증 로그**에서 같은 주문에 대한 공격 4건이 자동으로 거절됩니다. **[B2B 인보이스 $120]**도 같은 흐름입니다(USD → USDC 1:1).
+2. 탭 **② 4종 공격 차단**에서 공격을 하나씩 또는 **[4종 모두 실행]**으로 보냅니다.
    `duplicate_signature`(같은 서명 재제출) · `already_paid`(두 번째 송금) · `amount_mismatch`(1 base unit 부족) · `memo_hash_mismatch`(인보이스 금액을 바꾼 Memo)
-4. **[B2B 프리랜서 인보이스 $120 정산]**도 같은 흐름으로 확인합니다(USD → USDC 1:1, 120,000,000 base units).
-5. **[실제 Devnet 결제 2건 재검증]**을 누릅니다. 브라우저가 Solana Devnet RPC에서 genesis hash를 확인한 뒤 `getSignaturesForAddress(reference)` → `getTransaction(finalized)`로 실제 거래를 다시 읽습니다. 0.10 USDC 정상 결제는 **승인**되고, 0.05 USDC 부족 결제는 **`amount_mismatch` 거절**됩니다. 두 거래 모두 Solana Explorer 링크가 함께 표시됩니다.
+3. 탭 **③ Devnet 온체인 재검증**에서 **[Devnet RPC로 재검증]**을 누릅니다. 브라우저가 Solana Devnet RPC에서 genesis hash를 확인한 뒤 `getSignaturesForAddress(reference)` → `getTransaction(finalized)`로 실제 거래를 다시 읽습니다. 0.10 USDC 정상 결제는 **승인**되고, 0.05 USDC 부족 결제는 **`amount_mismatch` 거절**됩니다. 두 거래 모두 Solana Explorer 링크가 있습니다.
+4. 탭 **④ 10초 자가 검증**의 명령을 복사해 직접 실행합니다(이 페이지를 믿지 않아도 되는 확인).
+
+```sh
+curl -sI https://dallopay-solana-markets.nanna5934.workers.dev/ | head -n 1   # HTTP/1.1 200 OK
+curl -s https://api.devnet.solana.com -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["Jij1o6YKqcPyc7Q2SvAw5ZT8GiybQed3joFLwzaGLJzTJwcqUAnXsFr5HckxJevGTwgzEeeoxC9EukGR4C9FAVZ",{"encoding":"jsonParsed","maxSupportedTransactionVersion":0,"commitment":"finalized"}]}' | grep -o 'DalloPay:DP-20261130-2625\|"err":null'
+npm ci && npm test            # pass 78 · fail 0
+npm run devnet:verify         # "verified": true
+```
+
+| ① 원클릭 결제 · 영수증 · 자동 검증 로그 | ② 4종 공격 차단 |
+| --- | --- |
+| ![원클릭 결제 결과](docs/screenshots/checkout-ko.jpg) | ![공격 4종 차단](docs/screenshots/attacks-ko.jpg) |
+| **③ 실제 Devnet 재검증 (Explorer 링크)** | **④ 10초 자가 검증** |
+| ![Devnet 재검증](docs/screenshots/devnet-ko.jpg) | ![자가 검증 명령](docs/screenshots/verify-ko.jpg) |
+| **English** | **Mobile (390 px)** |
+| ![English hero](docs/screenshots/hero-en.jpg) | ![모바일 첫 화면](docs/screenshots/mobile-ko.jpg) |
+
+스크린샷은 2026-12-08 재배포 직후 라이브 URL에서 헤드리스 Edge로 찍었습니다. 화면은 [dallopay.com](https://dallopay.com)과 같은 다크 배경·블록 질감(안개·그레인·가는 선)과 DalloPay Sans(Pretendard 서브셋, OFL, `public/fonts/LICENSE.txt`)를 씁니다.
 
 | 검증 항목 (`src/merchant-checkout.ts`) | 거절 코드 |
 | --- | --- |
@@ -44,14 +72,16 @@ npm run build:demo && node deploy/build-worker.mjs   # 심사용 정적 사이�
 
 ## Try the live demo
 
+The page opens on the Busan merchant demo (tabs ① one-click payment, ② four attacks blocked, ③ Devnet on-chain re-check, ④ 10-second self-check; switch to English with the EN toggle or `?lang=en`). The prediction market rail sits below it.
+
 **[Open the settlement dashboard](https://dallopay-solana-markets.nanna5934.workers.dev/)** · **[Audit the finalized Devnet receipt](https://dallopay-solana-markets.nanna5934.workers.dev/#audit)**
 
 After a YES/NO prediction market resolves, each participant needs to know what they were owed and what reached their wallet. Try both paths without an account, wallet or token.
 
 | Mode | What you can do |
 | --- | --- |
-| Simulated Mode | Create a sample market, place YES and NO bets, choose an outcome, commit the plan, settle and verify the receipt. The simulation runs in your browser tab with the rail's integer payout engine. |
-| Live Devnet Audit | Re-read three deposits and the split payout from Solana Devnet. Compare signatures, Memos and token balance changes with the published plan. The settlement finalized in slot `530108140`. |
+| Simulation (prediction market section, `#simulation`) | Create a sample market, place YES and NO bets, choose an outcome, commit the plan, settle and verify the receipt. The simulation runs in your browser tab with the rail's integer payout engine. |
+| Devnet receipt audit (`#audit`) | Re-read three deposits and the split payout from Solana Devnet. Compare signatures, Memos and token balance changes with the published plan. The settlement finalized in slot `530108140`. |
 
 The public Cloudflare Worker serves static files. The browser reads the four published signatures from the official Solana Devnet RPC, with Tatum's public Devnet endpoint as a fallback. Each endpoint must return the Devnet genesis hash before its transactions are trusted. The organizer API and wallet signing tools run separately. The archived run used a six-decimal SPL test token and anchored its Memo in the payout transaction. Simulated Mode also demonstrates the separate pre-commit introduced on December 7.
 

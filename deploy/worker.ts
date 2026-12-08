@@ -2,7 +2,17 @@
 // the visitor's browser to the two Devnet providers specified in connect-src.
 export interface PublicAsset {
   mime: string;
-  text: string;
+  /** Text files. */
+  text?: string;
+  /** Binary files (the self-hosted typeface), base64 encoded by deploy/build-worker.mjs. */
+  base64?: string;
+}
+
+function decode(base64: string): ArrayBuffer {
+  const raw = atob(base64);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes.buffer;
 }
 
 const headers = {
@@ -18,6 +28,7 @@ const headers = {
 };
 
 export function createJudgeWorker(assets: Record<string, PublicAsset>) {
+  const bodies = new Map<string, ArrayBuffer>();
   return {
     async fetch(request: Request): Promise<Response> {
       if (request.method !== "GET" && request.method !== "HEAD") {
@@ -27,7 +38,14 @@ export function createJudgeWorker(assets: Record<string, PublicAsset>) {
       const name = path === "/" ? "/index.html" : path;
       if (!Object.hasOwn(assets, name)) return new Response(null, { status: 404, headers });
       const asset = assets[name];
-      return new Response(request.method === "HEAD" ? null : asset.text, {
+      if (asset.base64 !== undefined) {
+        if (!bodies.has(name)) bodies.set(name, decode(asset.base64));
+        // The typeface never changes under its name; let browsers keep it.
+        return new Response(request.method === "HEAD" ? null : bodies.get(name)!, {
+          headers: { ...headers, "Content-Type": asset.mime, "Cache-Control": "public, max-age=604800" },
+        });
+      }
+      return new Response(request.method === "HEAD" ? null : asset.text ?? "", {
         headers: { ...headers, "Content-Type": asset.mime },
       });
     },

@@ -1,109 +1,220 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Simulate a prediction market settlement and audit its Solana Devnet receipt.">
-  <meta name="theme-color" content="#f6f7fa">
-  <title>DalloPay Markets · Settlement rail</title>
+  <meta name="description" content="부산 BIFC·해운대·B2B 정산을 위한 AI 에이전트 안전 결제 레일. Solana Pay 결제를 Devnet에서 직접 검증한 뒤에만 영수증을 발급합니다.">
+  <meta name="theme-color" content="#061d3f">
+  <meta name="color-scheme" content="dark">
+  <title>DalloPay · 부산 AI 에이전트 안전 결제 레일</title>
+  <link rel="icon" href="./dallopay-icon.svg" type="image/svg+xml">
+  <link rel="preload" href="./fonts/dallopay-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./field.css">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./dashboard.js"></script>
 </head>
 <body>
-<header class="mast"><div class="wrap mast-inner">
-  <a class="brand" href="#simulation" aria-label="DalloPay Markets home"><span class="mark" aria-hidden="true">D</span><strong>DalloPay</strong><span class="division">Markets</span></a>
-  <a class="source" href="https://github.com/Xx1132/dallopay-solana-markets" target="_blank" rel="noopener">Source code <span class="out-arrow" aria-hidden="true"></span></a>
+<header class="bar"><div class="wrap bar-inner">
+  <a class="brand" href="#top" aria-label="DalloPay Solana Markets"><img src="./dallopay-icon.svg" alt="" width="30" height="30"><strong>DalloPay</strong><span class="division">Solana Markets</span></a>
+  <div class="bar-tools">
+    <div class="lang" role="group" aria-label="Language / 언어">
+      <button type="button" data-lang="ko" aria-pressed="true">한국어</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+    <a class="source" href="https://github.com/Xx1132/dallopay-solana-markets" target="_blank" rel="noopener"><svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.52 2.34 1.08 2.91.83.09-.65.35-1.08.63-1.33-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.6 9.6 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.69-4.57 4.94.36.31.68.92.68 1.85v2.74c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg><span data-i18n="source">소스 코드</span></a>
+  </div>
 </div></header>
-<main class="wrap">
-  <header class="intro"><p class="eyebrow"><i></i> SOLANA / PREDICTION MARKETS</p><h1>Prediction settlement rail<span>.</span></h1>
-    <p>Split a market pool among winners and trace every base unit to its receipt.</p></header>
-  <section id="checkout" class="card checkout" lang="ko" aria-labelledby="checkout-heading">
-    <div class="panel-head"><p class="eyebrow">BUSAN MERCHANT DEMO · 원클릭 정산</p><span class="tag"><i></i> Solana Devnet USDC</span></div>
-    <h2 id="checkout-heading">부산 가맹점 원클릭 결제 데모</h2>
-    <p class="explain">버튼 하나로 <b>원화·달러 가격 → Solana Pay USDC 요청 → reference 확인 → Memo 해시 검증 → 영수증 발급</b>, 이어서 <b>중복 결제·금액 불일치 자동 거절</b>까지 확인합니다. 지갑과 토큰이 필요 없습니다.</p>
-    <div class="preset-buttons">
-      <button class="preset" type="button" data-preset="busan-cafe"><strong>부산 해운대 카페 4,500원 정산</strong><small>KRW → 3.214286 USDC</small></button>
-      <button class="preset" type="button" data-preset="b2b-invoice"><strong>B2B 프리랜서 인보이스 $120 정산</strong><small>USD → 120.00 USDC</small></button>
-      <button class="preset onchain" type="button" id="devnet-recheck"><strong>실제 Devnet 결제 2건 재검증</strong><small>RPC 직접 조회 · 승인 1 · 거절 1</small></button>
+
+<main id="top">
+<section class="hero wrap" aria-labelledby="hero-heading">
+  <div class="hero-copy">
+    <h1 id="hero-heading"><span data-i18n="h1a">AI 에이전트가 결제해도</span><br><span data-i18n="h1b">안전한 부산 결제 레일</span></h1>
+    <ul class="story">
+      <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 21V9l8-5 8 5v12M9 21v-6h6v6M4 21h16"/></svg><p><strong data-i18n="s1t">BIFC 금융중심지 · B2B 정산</strong> <span data-i18n="s1">인보이스를 Devnet USDC로 받고, 체인에서 직접 검증한 뒤에만 영수증을 발급합니다.</span></p></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 18c2 0 2-1.5 4.5-1.5S10 18 12 18s2.5-1.5 4.5-1.5S19 18 21 18M3 13.5c2 0 2-1.5 4.5-1.5S10 13.5 12 13.5s2.5-1.5 4.5-1.5 2.5 1.5 4.5 1.5M12 9V3m0 0 3 3m-3-3L9 6"/></svg><p><strong data-i18n="s2t">해운대 관광 · 원화 결제</strong> <span data-i18n="s2">카페 4,500원 가격 그대로 Solana Pay 요청을 만들고, base unit 하나까지 맞춰 받습니다.</span></p></li>
+      <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6l-8-3Z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><p><strong data-i18n="s3t">AI 에이전트 · 안전 결제</strong> <span data-i18n="s3">리플레이, 이중 결제, 금액 부족, Memo 변조를 규칙으로 자동 거절합니다.</span></p></li>
+    </ul>
+    <div class="hero-actions">
+      <button type="button" class="cta" id="hero-cta"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="m12 2.8 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.6l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8L12 2.8Z"/></svg><span data-i18n="cta">부산 원클릭 결제 테스트</span></button>
+      <a class="quiet-button" href="#verify" data-tab-link="verify"><span data-i18n="cta2">10초 자가 검증</span></a>
     </div>
-    <div id="checkout-result" hidden>
-      <ol id="checkout-steps" class="steps"></ol>
-      <div class="checkout-grid">
-        <section id="receipt-card" class="receipt" hidden aria-labelledby="receipt-heading">
-          <div class="panel-head"><h3 id="receipt-heading">영수증</h3><span class="status" data-state="verified">결제 완료</span></div>
-          <dl id="receipt-props" class="props"></dl>
-          <p class="small-note" id="receipt-note"></p>
-        </section>
-        <section class="verify-log" aria-labelledby="log-heading">
-          <div class="panel-head"><h3 id="log-heading">자동 검증 로그</h3><span class="muted" id="log-summary"></span></div>
-          <ul id="verify-log" class="log"></ul>
-        </section>
+  </div>
+
+  <figure class="rail" aria-labelledby="rail-caption">
+    <figcaption id="rail-caption" data-i18n="railCap">결제 한 건이 지나가는 길</figcaption>
+    <ol class="rail-steps">
+      <li><span class="rail-dot"></span><div><strong data-i18n="r1">견적</strong><small>₩4,500 → 3.214286 USDC</small></div></li>
+      <li><span class="rail-dot"></span><div><strong data-i18n="r2">Solana Pay 요청</strong><small>reference · Memo DPAY1 sha256</small></div></li>
+      <li><span class="rail-dot"></span><div><strong data-i18n="r3">지갑 결제</strong><small>SPL Token · Token-2022 transferChecked</small></div></li>
+      <li><span class="rail-dot"></span><div><strong data-i18n="r4">8개 항목 온체인 검증</strong><small data-i18n="r4s">민트 · 수취인 · 금액 · Memo 해시 · 1회 정산</small></div></li>
+      <li class="rail-end"><span class="rail-dot"></span><div><strong data-i18n="r5">영수증 발급</strong><small>SHA-256 receipt</small></div></li>
+    </ol>
+    <div class="rail-reject"><span data-i18n="r6">자동 거절</span><code>duplicate_signature</code><code>already_paid</code><code>amount_mismatch</code><code>memo_hash_mismatch</code></div>
+  </figure>
+</section>
+
+<section class="wrap" aria-label="핵심 지표" data-i18n-aria="kpiAria">
+  <dl class="kpis">
+    <div><dt data-i18n="k1">Devnet 실결제 검증</dt><dd><strong>2</strong><span data-i18n="k1u">건</span></dd><p data-i18n="k1s">승인 1 · 거절 1, RPC에서 다시 읽음</p></div>
+    <div><dt data-i18n="k2">공격 자동 차단</dt><dd><strong>4</strong><span data-i18n="k2u">종</span></dd><p data-i18n="k2s">리플레이 · 이중 결제 · 금액 · Memo</p></div>
+    <div><dt data-i18n="k3">토큰 프로그램 지원</dt><dd><strong class="kpi-word">SPL · Token-2022</strong></dd><p data-i18n="k3s">두 프로그램의 transferChecked 검증</p></div>
+    <div><dt data-i18n="k4">Memo 해시 검증</dt><dd><strong id="kpi-ms">&lt;1</strong><span id="kpi-ms-unit" data-i18n="k4u">초</span></dd><p id="kpi-ms-note" data-i18n="k4s">인보이스 SHA-256을 브라우저에서 재계산</p></div>
+  </dl>
+</section>
+
+<section class="wrap demo" aria-labelledby="demo-heading">
+  <h2 id="demo-heading" class="sr-only" data-i18n="demoH">라이브 데모</h2>
+  <div class="tabs" role="tablist" aria-labelledby="demo-heading">
+    <button type="button" role="tab" id="tab-checkout" aria-controls="panel-checkout" aria-selected="true"><b>1</b><span data-i18n="t1">원클릭 부산 결제</span></button>
+    <button type="button" role="tab" id="tab-attacks" aria-controls="panel-attacks" aria-selected="false" tabindex="-1"><b>2</b><span data-i18n="t2">4종 공격 차단</span></button>
+    <button type="button" role="tab" id="tab-devnet" aria-controls="panel-devnet" aria-selected="false" tabindex="-1"><b>3</b><span data-i18n="t3">Devnet 온체인 재검증</span></button>
+    <button type="button" role="tab" id="tab-verify" aria-controls="panel-verify" aria-selected="false" tabindex="-1"><b>4</b><span data-i18n="t4">10초 자가 검증</span></button>
+  </div>
+
+  <!-- 1. One-click checkout -->
+  <section id="panel-checkout" role="tabpanel" aria-labelledby="tab-checkout" class="panel">
+    <div id="checkout">
+      <div class="panel-intro">
+        <h3 data-i18n="p1h">버튼 하나로 견적부터 영수증까지</h3>
+        <p data-i18n="p1p">원화·달러 가격 → Solana Pay USDC 요청 → reference 확인 → Memo 해시 검증 → 영수증 발급, 이어서 공격 4건 자동 거절까지 2초 안에 끝납니다. 지갑과 토큰이 필요 없습니다.</p>
       </div>
-      <details id="checkout-details"><summary>Solana Pay 링크 · 인보이스 · 영수증 JSON</summary>
-        <h4>Solana Pay 전송 요청</h4><code id="pay-url" class="hash"></code>
-        <div class="actions"><button type="button" class="text-button" id="lookup-reference">이 reference를 Devnet에서 조회</button><span class="small-note">실제 Devnet 지갑으로 위 링크를 결제한 뒤 누르면 RPC에서 찾아 같은 규칙으로 검증합니다.</span></div>
-        <pre id="checkout-json"></pre></details>
+      <div class="preset-buttons">
+        <button class="preset" type="button" data-preset="busan-cafe"><span class="preset-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 8h11v5a5 5 0 0 1-5 5H10a5 5 0 0 1-5-5V8Zm11 1h2a2.5 2.5 0 0 1 0 5h-2.3M8 3v2m3-2v2m3-2v2M4 21h14"/></svg></span><strong data-i18n="pre1">해운대 카페 4,500원</strong><small>KRW → 3.214286 USDC</small></button>
+        <button class="preset" type="button" data-preset="b2b-invoice"><span class="preset-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 3h7l4 4v14H7V3Zm7 0v4h4M10 12h5m-5 4h5"/></svg></span><strong data-i18n="pre2">B2B 인보이스 $120</strong><small>USD → 120.00 USDC</small></button>
+      </div>
+      <div id="checkout-result" hidden>
+        <ol id="checkout-steps" class="steps"></ol>
+        <div class="checkout-grid">
+          <section id="receipt-card" class="sub-block" hidden aria-labelledby="receipt-heading">
+            <div class="sub-head"><h4 id="receipt-heading" data-i18n="rcpt">영수증</h4><span class="status" data-state="verified" data-i18n="paid">결제 완료</span></div>
+            <dl id="receipt-props" class="props"></dl>
+            <p class="small-note" id="receipt-note"></p>
+          </section>
+          <section class="sub-block" aria-labelledby="log-heading">
+            <div class="sub-head"><h4 id="log-heading" data-i18n="logH">자동 검증 로그</h4><span class="muted" id="log-summary"></span></div>
+            <ul id="verify-log" class="log"></ul>
+          </section>
+        </div>
+        <details id="checkout-details"><summary data-i18n="detailsS">Solana Pay 링크 · 인보이스 · 영수증 JSON</summary>
+          <h4 data-i18n="payReq">Solana Pay 전송 요청</h4><code id="pay-url" class="hash"></code>
+          <div class="actions"><button type="button" class="quiet-button small" id="lookup-reference" data-i18n="lookup">이 reference를 Devnet에서 조회</button><span class="small-note" data-i18n="lookupNote">실제 Devnet 지갑으로 위 링크를 결제한 뒤 누르면 RPC에서 찾아 같은 규칙으로 검증합니다.</span></div>
+          <pre id="checkout-json"></pre></details>
+      </div>
+      <p id="checkout-feedback" class="feedback" role="status" aria-live="polite"></p>
     </div>
-    <p id="checkout-feedback" class="feedback" role="status" aria-live="polite"></p>
-    <p class="small-note disclaimer">고정 데모 환율 1 USDC = 1,400원 (실시간 시세 아님) · 프리셋 결제는 브라우저 안의 시뮬레이션이며 실제 자금이 움직이지 않습니다 · 가맹점명은 가상입니다 · 실제 체인 증거는 “실제 Devnet 결제 2건 재검증”에서 Solana Explorer로 확인하세요.</p>
   </section>
-  <aside class="audit-callout" aria-labelledby="audit-heading">
-    <div><p class="eyebrow">RECEIPT VERIFICATION</p><h2 id="audit-heading">Trustless Audit View</h2>
-      <p>Check deposit signatures, settlement transfers and the SHA-256 Memo against finalized Devnet records.</p></div>
-    <div class="audit-shortcut"><span class="slot">ARCHIVED SLOT <strong>530108140</strong></span><a class="light-button" href="#audit">Open live audit <span class="out-arrow" aria-hidden="true"></span></a></div>
-  </aside>
-  <nav class="tabs" aria-label="Dashboard mode"><a id="sim-tab" href="#simulation" aria-current="page">Simulated Mode</a><a id="audit-tab" href="#audit">Live Devnet Audit</a></nav>
+
+  <!-- 2. Attack simulator -->
+  <section id="panel-attacks" role="tabpanel" aria-labelledby="tab-attacks" class="panel" hidden>
+    <div class="panel-intro row">
+      <div><h3 data-i18n="p2h">공격 4종을 직접 보내 보세요</h3>
+        <p data-i18n="p2p">해운대 카페 주문에 정상 결제 1건을 먼저 정산한 뒤, 같은 주문에 공격 트랜잭션을 보냅니다. 각각 정해진 코드로 거절되어야 합니다.</p></div>
+      <button type="button" class="primary" id="attack-all" data-i18n="attackAll">4종 모두 실행</button>
+    </div>
+    <ul class="attacks" id="attack-list">
+      <li data-attack="replay"><div><strong data-i18n="a1">같은 서명 재제출</strong><small data-i18n="a1s">이미 정산된 트랜잭션을 그대로 다시 보냅니다 (리플레이).</small></div><code>duplicate_signature</code><button type="button" class="quiet-button small" data-i18n="run">실행</button><span class="verdict" aria-live="polite"></span></li>
+      <li data-attack="second"><div><strong data-i18n="a2">결제 완료 후 두 번째 송금</strong><small data-i18n="a2s">같은 주문에 정확한 금액을 한 번 더 보냅니다 (이중 결제).</small></div><code>already_paid</code><button type="button" class="quiet-button small" data-i18n="run">실행</button><span class="verdict" aria-live="polite"></span></li>
+      <li data-attack="short"><div><strong data-i18n="a3">1 base unit 부족 송금</strong><small data-i18n="a3s">3.214285 USDC, 0.000001 USDC 모자라게 보냅니다.</small></div><code>amount_mismatch</code><button type="button" class="quiet-button small" data-i18n="run">실행</button><span class="verdict" aria-live="polite"></span></li>
+      <li data-attack="memo"><div><strong data-i18n="a4">Memo 해시 변조</strong><small data-i18n="a4s">인보이스 금액을 절반으로 바꾼 해시를 Memo에 넣습니다.</small></div><code>memo_hash_mismatch</code><button type="button" class="quiet-button small" data-i18n="run">실행</button><span class="verdict" aria-live="polite"></span></li>
+    </ul>
+    <p id="attack-feedback" class="feedback" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- 3. Devnet re-verification -->
+  <section id="panel-devnet" role="tabpanel" aria-labelledby="tab-devnet" class="panel" hidden>
+    <div class="panel-intro row">
+      <div><h3 data-i18n="p3h">실제 Devnet 거래 2건을 지금 다시 읽습니다</h3>
+        <p data-i18n="p3p">브라우저가 Solana Devnet RPC의 genesis hash를 확인한 뒤 getSignaturesForAddress(reference) → getTransaction(finalized)로 거래를 직접 읽고, 같은 규칙으로 판정합니다.</p></div>
+      <button type="button" class="primary" id="devnet-recheck" data-i18n="recheck">Devnet RPC로 재검증</button>
+    </div>
+    <ul class="onchain" id="onchain-list"></ul>
+    <ol id="devnet-steps" class="steps" hidden></ol>
+    <p id="devnet-feedback" class="feedback" role="status" aria-live="polite"></p>
+    <p class="small-note" data-i18n="p3n">두 거래는 DalloPay Solana Pay가 2026-11-30에 Devnet USDC로 실행했습니다. 이 거래의 Memo는 DPAY1 이전 형식이라 해시 대신 Memo 문자열 일치로 검증합니다.</p>
+  </section>
+
+  <!-- 4. Self verification -->
+  <section id="panel-verify" role="tabpanel" aria-labelledby="tab-verify" class="panel" hidden>
+    <div class="panel-intro"><h3 data-i18n="p4h">10초 안에 직접 확인하세요</h3>
+      <p data-i18n="p4p">이 페이지를 믿을 필요가 없습니다. 아래 명령은 이 데모와 Solana Devnet을 직접 읽습니다.</p></div>
+    <ol class="commands">
+      <li><div class="cmd-head"><strong data-i18n="c1">라이브 데모가 살아 있는지</strong><button type="button" class="copy" data-copy="cmd-1" data-i18n="copy">복사</button></div>
+        <pre id="cmd-1">curl -sI https://dallopay-solana-markets.nanna5934.workers.dev/ | head -n 1</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>HTTP/1.1 200 OK</code></p></li>
+      <li><div class="cmd-head"><strong data-i18n="c2">승인된 0.10 USDC 결제를 Devnet에서 직접 읽기</strong><button type="button" class="copy" data-copy="cmd-2" data-i18n="copy">복사</button></div>
+        <pre id="cmd-2">curl -s https://api.devnet.solana.com -H 'Content-Type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getTransaction","params":["Jij1o6YKqcPyc7Q2SvAw5ZT8GiybQed3joFLwzaGLJzTJwcqUAnXsFr5HckxJevGTwgzEeeoxC9EukGR4C9FAVZ",{"encoding":"jsonParsed","maxSupportedTransactionVersion":0,"commitment":"finalized"}]}' | grep -o 'DalloPay:DP-20261130-2625\|"err":null'</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>"err":null</code> <code>DalloPay:DP-20261130-2625</code></p></li>
+      <li><div class="cmd-head"><strong data-i18n="c3">검증 규칙 테스트 전체 실행</strong><button type="button" class="copy" data-copy="cmd-3" data-i18n="copy">복사</button></div>
+        <pre id="cmd-3">git clone https://github.com/Xx1132/dallopay-solana-markets && cd dallopay-solana-markets && npm ci && npm test</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>pass 78 · fail 0</code></p></li>
+      <li><div class="cmd-head"><strong data-i18n="c4">공개된 Devnet 정산 영수증 재검증</strong><button type="button" class="copy" data-copy="cmd-4" data-i18n="copy">복사</button></div>
+        <pre id="cmd-4">npm run devnet:verify</pre><p class="expect"><span data-i18n="expect">기대 결과</span> <code>"receiptId": "RC-20261206-21104731E07C6019"</code> <code>"verified": true</code></p></li>
+    </ol>
+  </section>
+</section>
+
+<!-- Prediction market settlement rail (the original hackathon product) -->
+<section class="wrap market" aria-labelledby="market-heading">
+  <div class="market-head">
+    <div><h2 id="market-heading" data-i18n="mH">예측시장 정산 레일</h2>
+      <p data-i18n="mP">YES/NO 시장의 풀을 승자에게 나누고, 모든 base unit을 영수증까지 추적합니다.</p></div>
+    <nav class="seg" aria-label="Market mode"><a id="sim-tab" href="#simulation" aria-current="page" data-i18n="simTab">시뮬레이션</a><a id="audit-tab" href="#audit" data-i18n="auditTab">Devnet 영수증 감사</a></nav>
+  </div>
+  <span id="simulation" class="anchor"></span><span id="audit" class="anchor"></span>
 
   <section id="simulation-view" aria-labelledby="sim-heading">
-    <div class="section-head"><div><h2 id="sim-heading">Market simulator</h2><p>Place simulated bets in this tab. Refreshing clears its ledger.</p></div><span class="tag"><i></i> Local simulation</span></div>
+    <h3 id="sim-heading" class="sr-only" data-i18n="simTab">시뮬레이션</h3>
     <div class="workspace">
-      <section class="card controls"><div class="panel-head"><div class="eyebrow">MARKET</div><span id="market-status" class="status">Ready to create</span></div>
-        <h3 id="market-question">Will the sample market resolve YES?</h3>
-        <div id="create-box"><p class="explain">Open the market, place YES or NO bets, then choose the outcome and settle.</p>
-          <button id="create" class="primary">Create sample market <span aria-hidden="true">→</span></button></div>
+      <section class="block controls"><div class="sub-head"><span class="label" data-i18n="mkt">시장</span><span id="market-status" class="status">Ready to create</span></div>
+        <h4 id="market-question" data-i18n="mQ">샘플 시장이 YES로 결정될까요?</h4>
+        <div id="create-box"><p class="explain" data-i18n="mCreate">시장을 열고 YES·NO에 걸어 본 뒤, 결과를 정하고 정산하세요. 이 탭을 새로고침하면 장부가 지워집니다.</p>
+          <button id="create" class="primary" data-i18n="create">샘플 시장 만들기</button></div>
         <div id="bet-box" hidden><form id="bet-form">
-          <div class="fields"><label>Sample account<select id="trader"><option>Ada</option><option>Bo</option><option>Cy</option></select></label>
-          <label>Stake in tUSDC<input id="amount" type="text" inputmode="decimal" value="1.00" maxlength="24" autocomplete="off" required></label></div>
+          <div class="fields"><label><span data-i18n="acct">샘플 계정</span><select id="trader"><option>Ada</option><option>Bo</option><option>Cy</option></select></label>
+          <label><span data-i18n="stake">걸 금액 (tUSDC)</span><input id="amount" type="text" inputmode="decimal" value="1.00" maxlength="24" autocomplete="off" required></label></div>
           <div class="bet-buttons"><button value="YES" class="yes" type="submit">Bet YES</button><button value="NO" class="no" type="submit">Bet NO</button></div></form>
-          <div class="resolve"><label>Resolved outcome<select id="outcome"><option>YES</option><option>NO</option></select></label><button id="commit" class="primary" disabled>Pre-commit plan</button></div>
+          <div class="resolve"><label><span data-i18n="outcome">결과</span><select id="outcome"><option>YES</option><option>NO</option></select></label><button id="commit" class="primary" disabled data-i18n="commit">정산 계획 사전 커밋</button></div>
         </div>
-        <section id="plan-box" hidden><h4>Settlement Plan SHA-256</h4><code id="plan-hash" class="hash"></code>
-          <p id="plan-state" class="explain"></p><button id="settle" class="primary">Settle payouts</button><button id="verify" class="primary" hidden>Verify SHA-256 receipt</button></section>
+        <section id="plan-box" hidden><h5>Settlement Plan SHA-256</h5><code id="plan-hash" class="hash"></code>
+          <p id="plan-state" class="explain"></p><button id="settle" class="primary" data-i18n="settle">지급 실행</button><button id="verify-receipt" class="primary" hidden data-i18n="verifyR">SHA-256 영수증 검증</button></section>
         <p id="sim-feedback" class="feedback" role="status" aria-live="polite"></p>
-        <button id="reset" hidden class="text-button">Start a new market</button>
+        <button id="reset" hidden class="text-button" data-i18n="reset">새 시장 시작</button>
       </section>
-      <aside class="card ledger"><div class="panel-head"><div class="eyebrow">POOL LEDGER</div><span class="muted">Test token</span></div>
+      <aside class="block ledger"><div class="sub-head"><span class="label" data-i18n="pool">풀 장부</span><span class="muted" data-i18n="testToken">테스트 토큰</span></div>
         <div class="big-metric"><span id="pool-total">0.00</span> <small>tUSDC</small></div>
         <div class="pool-bar" role="img" aria-label="Empty pool" id="pool-bar"><div id="yes-bar"></div><div id="no-bar"></div></div>
         <div class="legend"><span><i class="yes-dot"></i> YES <b id="yes-total">0.00</b></span><span><i class="no-dot"></i> NO <b id="no-total">0.00</b></span></div>
-        <div id="position-label" class="list-title">Positions</div><div id="positions" class="entries"><p class="muted">Your sample bets will appear here.</p></div>
-        <div class="small-rule">Rail fee <strong>2% of the losing pool</strong></div>
+        <div id="position-label" class="list-title">Positions</div><div id="positions" class="entries"></div>
+        <div class="small-rule"><span data-i18n="feeL">레일 수수료</span> <strong data-i18n="feeV">지는 쪽 풀의 2%</strong></div>
       </aside>
     </div>
-    <section id="sim-proof" class="card proof" hidden><div class="eyebrow">SIMULATED RECEIPT</div><h3 id="proof-title">Receipt checks</h3><ul id="proof-checks" class="checks"></ul><details><summary>Inspect plan and ledger entries</summary><pre id="proof-json"></pre></details></section>
+    <section id="sim-proof" class="block proof" hidden><h4 id="proof-title">Receipt checks</h4><ul id="proof-checks" class="checks"></ul><details><summary data-i18n="inspect">계획과 장부 항목 보기</summary><pre id="proof-json"></pre></details></section>
   </section>
 
-  <section id="audit-view" hidden aria-labelledby="live-heading"><div class="section-head"><div><h2 id="live-heading">Live Devnet Audit</h2><p>Re-query all three deposits and the settlement transaction on Solana Devnet.</p></div><span class="tag"><i></i> Read-only RPC</span></div>
-    <div class="workspace"><section class="card audit-card">
-      <div class="panel-head"><span class="eyebrow">ARCHIVED EVIDENCE</span><span class="status" id="live-status">Unchecked</span></div>
-      <h3>Market settlement receipt</h3><code class="id">RC-20261206-21104731E07C6019</code>
-      <dl class="props"><div><dt>Recorded</dt><dd>6 Dec 2026 · 12:48 UTC</dd></div>
-        <div><dt>Settlement slot</dt><dd>530108140</dd></div><div><dt>Token</dt><dd>tUSDC · custom SPL test token</dd></div>
-        <div><dt>Prior plan commitment</dt><dd>Unavailable in this historical receipt</dd></div></dl>
-      <p class="explain">The original payout Memo commits to the plan in the settlement transaction. New settlements record a separate Memo before payouts.</p>
-      <div class="actions"><button class="primary" id="run-audit">Verify 4 transactions <span class="out-arrow" aria-hidden="true"></span></button><a class="text-link" href="./devnet-receipt.json" target="_blank" rel="noopener">Receipt JSON</a></div>
+  <section id="audit-view" hidden aria-labelledby="live-heading">
+    <h3 id="live-heading" class="sr-only" data-i18n="auditTab">Devnet 영수증 감사</h3>
+    <div class="workspace"><section class="block audit-card">
+      <div class="sub-head"><span class="label" data-i18n="archived">보관된 증거</span><span class="status" id="live-status">Unchecked</span></div>
+      <h4 data-i18n="aH">예측시장 정산 영수증</h4><code class="id">RC-20261206-21104731E07C6019</code>
+      <dl class="props"><div><dt data-i18n="recorded">기록</dt><dd>6 Dec 2026 · 12:48 UTC</dd></div>
+        <div><dt data-i18n="sslot">정산 slot</dt><dd>530108140</dd></div><div><dt data-i18n="token">토큰</dt><dd>tUSDC · custom SPL test token</dd></div>
+        <div><dt data-i18n="prior">사전 계획 커밋</dt><dd data-i18n="priorV">이 과거 영수증에는 없음</dd></div></dl>
+      <p class="explain" data-i18n="aP">원래 지급 Memo가 정산 트랜잭션 안에서 계획을 커밋합니다. 새 정산은 지급 전에 별도의 Memo를 기록합니다.</p>
+      <div class="actions"><button class="primary" id="run-audit" data-i18n="runAudit">거래 4건 검증</button><a class="text-link" href="./devnet-receipt.json" target="_blank" rel="noopener">Receipt JSON</a></div>
       <p class="feedback" role="status" id="live-feedback" aria-live="polite"></p>
     </section>
-    <aside class="card ledger"><div class="panel-head"><div class="eyebrow">ARCHIVED PAYOUTS</div><span class="muted">YES won</span></div>
-      <div class="big-metric">4.50 <small>tUSDC pooled</small></div>
-      <div class="payout-items"><div><span>Winner A</span><strong>2.98</strong></div><div><span>Winner B</span><strong>1.49</strong></div><div><span>Rail fee</span><strong>0.03</strong></div></div>
-      <p class="small-note">These amounts come from the saved receipt. Run the verifier to compare them with the chain.</p>
+    <aside class="block ledger"><div class="sub-head"><span class="label" data-i18n="aPay">보관된 지급</span><span class="muted" data-i18n="yesWon">YES 승</span></div>
+      <div class="big-metric">4.50 <small>tUSDC</small></div>
+      <div class="payout-items"><div><span>Winner A</span><strong>2.98</strong></div><div><span>Winner B</span><strong>1.49</strong></div><div><span data-i18n="feeL">레일 수수료</span><strong>0.03</strong></div></div>
+      <p class="small-note" data-i18n="aNote">저장된 영수증의 금액입니다. 검증을 실행해 체인과 비교하세요.</p>
     </aside></div>
-    <section class="card transactions"><div class="panel-head"><h3>Transaction checks</h3><span class="muted">Solana Devnet</span></div>
+    <section class="block transactions"><div class="sub-head"><h4 data-i18n="txH">거래 검사</h4><span class="muted">Solana Devnet</span></div>
       <div id="tx-list"><p class="muted">Loading receipt…</p></div>
-      <div id="audit-detail" hidden><h4>Recomputed plan SHA-256</h4><code id="audit-hash" class="hash"></code><h4>Observed settlement Memo</h4><code id="audit-memo" class="hash"></code></div>
+      <div id="audit-detail" hidden><h5 data-i18n="rh">재계산한 계획 SHA-256</h5><code id="audit-hash" class="hash"></code><h5 data-i18n="om">관측한 정산 Memo</h5><code id="audit-memo" class="hash"></code></div>
     </section>
   </section>
+</section>
 </main>
-<footer class="wrap"><strong>DalloPay Markets</strong><span>Solana Devnet · test funds only</span></footer>
+
+<footer class="wrap foot">
+  <p data-i18n="foot">고정 데모 환율 1 USDC = 1,400원 (실시간 시세 아님) · 원클릭 결제와 공격 시뮬레이터는 브라우저 안의 시뮬레이션이며 실제 자금이 움직이지 않습니다 · 가맹점명은 가상입니다 · 실제 체인 증거는 ③ Devnet 온체인 재검증에서 Solana Explorer로 확인하세요 · 모든 자산은 Devnet 테스트 자금이며 메인넷 결제는 검증하지 않았습니다.</p>
+  <p><strong>DalloPay</strong> · Solana Devnet · <a href="./fonts/LICENSE.txt" data-i18n="fontL">글꼴 라이선스</a></p>
+</footer>
 </body></html>

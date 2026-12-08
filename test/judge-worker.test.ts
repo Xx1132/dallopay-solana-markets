@@ -18,6 +18,14 @@ test("judge origin serves GET and HEAD only for bundled public files", async () 
   }
 });
 
+test("binary assets such as the self-hosted typeface are served byte for byte", async () => {
+  const bytes = new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0, 255, 128]);
+  const font = createJudgeWorker({ ...index, "/fonts/f.woff2": { mime: "font/woff2", base64: Buffer.from(bytes).toString("base64") } });
+  const response = await font.fetch(new Request(origin + "/fonts/f.woff2"));
+  assert.equal(response.headers.get("Content-Type"), "font/woff2");
+  assert.deepEqual(new Uint8Array(await response.arrayBuffer()), bytes);
+});
+
 test("judge origin rejects every write method even on a published asset", async () => {
   for (const path of ["/", "/api/devnet-rpc", "/api/settle", "/mcp"]) {
     for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
